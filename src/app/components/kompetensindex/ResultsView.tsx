@@ -12,6 +12,7 @@ import { SaveReportPanel } from './report/SaveReportPanel';
 import { SkillCoverage } from './report/SkillCoverage';
 import { usePdfDownload } from './report/usePdfDownload';
 import { fetchDeepDive } from '../../../lib/skiDeepDive';
+import { ShortReport } from './report/ShortReport';
 import { PUBLIC_SITE_URL } from '../../../lib/siteUrl';
 import { loadCoursesForReport, matchRecommendations, type ReportCourse } from '../../../lib/reportCourseMatching';
 import { DimensionRadar, PressureQuadrant, PriorityMatrix, ScoreGauge } from './report/ReportCharts';
@@ -166,6 +167,8 @@ export function ResultsView({ result, onReset, onEditStep, savedSnapshot, savedA
   const { marketplace, loading: marketplaceLoading } = useMarketplace();
   const { scores, siScores, ssykSkills, occupations, answers } = result;
   const [showDrawer, setShowDrawer] = useState(false);
+  // Kortrapporten (3 sidor, gratis) visas först; fördjupningen är den fullständiga rapporten.
+  const [view, setView] = useState<'short' | 'deep'>('short');
 
   const ruleAnalysis = useMemo(() => buildRuleAnalysis(result), [result]);
   const [analysis, setAnalysis] = useState<Analysis>(savedSnapshot?.analysis ?? ruleAnalysis);
@@ -269,6 +272,18 @@ export function ResultsView({ result, onReset, onEditStep, savedSnapshot, savedA
     brandName: marketplace?.name ?? null,
   }));
 
+  // Kortrapporten kräver varken inloggning eller extra AI-anrop: den bygger på den vanliga analysen.
+  const shortPdf = usePdfDownload(async () => ({
+    result,
+    analysis,
+    courseMap,
+    origin: PUBLIC_SITE_URL,
+    via,
+    showAdvisory,
+    createdAt: savedAt ? new Date(savedAt) : new Date(),
+    brandName: marketplace?.name ?? null,
+  }), 'short');
+
   return (
     <div className="ub-theme min-h-screen">
       {showDrawer && <AnswerSummaryDrawer result={result} onClose={() => setShowDrawer(false)} onEditStep={onEditStep} />}
@@ -300,6 +315,22 @@ export function ResultsView({ result, onReset, onEditStep, savedSnapshot, savedA
         </div>
 
         {!readOnly && <SaveReportPanel result={result} analysis={analysis} analysisReady={!aiLoading} pdf={pdf} prepare={prepare} />}
+
+        <div role="tablist" aria-label="Rapportvy" className="inline-flex p-1 rounded-[12px] bg-[var(--chip-bg)] -mt-6">
+          {([['short', 'Kortrapport'], ['deep', 'Fördjupning']] as const).map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={view === id} onClick={() => setView(id)}
+              className={`min-h-[44px] px-5 rounded-[9px] text-sm font-semibold transition-colors ${view === id ? 'bg-[var(--bg-raised)] text-[var(--fg)] shadow-sm' : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {view === 'short' && (
+          <ShortReport result={result} analysis={analysis} courseMap={courseMap} aiLoading={aiLoading} coursesLoading={coursesLoading}
+            via={via} showAdvisory={showAdvisory} pdf={shortPdf} onOpenDeep={() => { setView('deep'); window.scrollTo({ top: 0 }); }} />
+        )}
+
+        {view === 'deep' && (<>
 
         {/* 1. Sammanfattning */}
         <Section eyebrow="01 / Sammanfattning" title="Ledningsöversikt" intro="Det viktigaste på en skärm: var ni står, vad som är starkast och vad som behöver prioriteras.">
@@ -447,6 +478,7 @@ export function ResultsView({ result, onReset, onEditStep, savedSnapshot, savedA
             </button>
           </div>
         </section>
+        </>)}
 
       </div>
     </div>

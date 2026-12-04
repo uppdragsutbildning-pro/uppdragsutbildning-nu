@@ -20,8 +20,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   });
 
   const occupationsBlock = Array.isArray(occupations) && occupations.length > 0
-    ? occupations.map((occ: { label: string; definition?: string; ssykGroupLabel?: string | null; skills?: string[] }) =>
-        `- ${occ.label}${occ.ssykGroupLabel ? ` (SSYK-grupp: ${occ.ssykGroupLabel})` : ''}: ${
+    ? occupations.map((occ: { label: string; definition?: string; ssykGroupLabel?: string | null; skills?: string[] }, i: number) =>
+        `- [${i}] ${occ.label}${occ.ssykGroupLabel ? ` (SSYK-grupp: ${occ.ssykGroupLabel})` : ''}: ${
           occ.skills && occ.skills.length > 0
             ? `kompetenser enligt SSYK: ${occ.skills.join(', ')}`
             : occ.definition || 'ingen ytterligare beskrivning tillgänglig'
@@ -76,7 +76,7 @@ Svara ENBART med ett JSON-objekt (ingen markdown, inga förklaringar utanför JS
     "tr4": "respondentens svar på SR4, språkligt bearbetat"
   },
   "recommendations": [
-    {"title": "Kort titel", "body": "2-3 meningar med konkret råd", "priority": "high", "dimension": "KP", "searchTerms": ["4-6 specifika sökord och synonymer som kan finnas i en kurstitel, t.ex. 'förändringsledning', 'förändringshantering'"]}
+    {"title": "Kort titel", "body": "2-3 meningar med konkret råd", "priority": "high", "dimension": "KP", "searchTerms": ["4-6 specifika sökord och synonymer som kan finnas i en kurstitel, t.ex. 'förändringsledning', 'förändringshantering'"], "roleIdx": [0], "quoteSource": "af4"}
   ],
   "roadmap": [
     {"title": "Diagnos", "text": "1-2 meningar för månad 0-3"},
@@ -91,7 +91,7 @@ Svara ENBART med ett JSON-objekt (ingen markdown, inga förklaringar utanför JS
     "priority": "En fråga till ledningen om vilka insatser som ska prioriteras"
   }
 }
-Krav: "quotes" ska vara respondentens egna ord, bara språkligt bearbetade: rätta stavning, skiftläge och skiljetecken, skriv ut förkortningar som AI korrekt och gör fragment till hela meningar. Behåll innehåll och betydelse, lägg inte till nya fakta, omtolka inte och korta inte ner. Är ett svar tomt ska fältet vara en tom sträng. "searchTerms" ska vara specifika kompetensord (gärna sammansatta ord), inte breda ord som "digital", "ledarskap" eller "strategi" ensamma. "recommendations" ska innehålla 4 poster. "priority" är "high", "medium" eller "low". "dimension" är ett av "AF", "KP", "OK", "SR", "SI". "roadmap" ska innehålla exakt 4 poster i den ordningen. Frågorna i "focus" ska vara öppna frågor som slutar med frågetecken.`;
+Krav: "quotes" ska vara respondentens egna ord, bara språkligt bearbetade: rätta stavning, skiftläge och skiljetecken, skriv ut förkortningar som AI korrekt och gör fragment till hela meningar. Behåll innehåll och betydelse, lägg inte till nya fakta, omtolka inte och korta inte ner. Är ett svar tomt ska fältet vara en tom sträng. "roleIdx" är index (siffrorna inom hakparentes i yrkesrollslistan) för de yrkesroller som området gäller, tom lista om ingen särskild roll. "quoteSource" är "af4", "pf5" eller "tr4" för det fritextsvar som tydligast hör till området, utelämna fältet om inget gör det. "searchTerms" ska vara specifika kompetensord (gärna sammansatta ord), inte breda ord som "digital", "ledarskap" eller "strategi" ensamma. "recommendations" ska innehålla 4 poster. "priority" är "high", "medium" eller "low". "dimension" är ett av "AF", "KP", "OK", "SR", "SI". "roadmap" ska innehålla exakt 4 poster i den ordningen. Frågorna i "focus" ska vara öppna frågor som slutar med frågetecken.`;
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return res.status(500).json({ error: 'API key missing' });

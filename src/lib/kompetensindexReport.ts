@@ -249,6 +249,10 @@ export interface Recommendation {
   priority: Priority;
   dimension: RecDim;
   searchTerms: string[];
+  // Vilka av köparens valda yrkesroller (index i result.occupations) som området gäller. Saknas = alla.
+  roleIdx?: number[];
+  // Vilket av respondentens fritextsvar som hör till området. Själva citatet hämtas alltid ur svaret (quotes), aldrig ur AI-text.
+  quoteSource?: 'af4' | 'pf5' | 'tr4';
 }
 
 export interface Message { title: string; body: string }
@@ -424,6 +428,8 @@ export function mergeAnalysis(rule: Analysis, ai: unknown): Analysis {
           priority: ['high', 'medium', 'low'].includes(r.priority) ? r.priority : 'medium',
           dimension: ['AF', 'KP', 'OK', 'SR', 'SI'].includes(r.dimension) ? r.dimension : 'SI',
           searchTerms: Array.isArray(r.searchTerms) ? r.searchTerms.filter(str).slice(0, 5) : [],
+          roleIdx: Array.isArray(r.roleIdx) ? r.roleIdx.filter((n: unknown) => Number.isInteger(n) && (n as number) >= 0).slice(0, 12) : undefined,
+          quoteSource: ['af4', 'pf5', 'tr4'].includes(r.quoteSource) ? r.quoteSource : undefined,
         }))
     : [];
 
