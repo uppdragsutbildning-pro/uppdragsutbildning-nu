@@ -21,6 +21,9 @@ interface CompetencePickerProps {
   onChange: (needs: CompetenceNeed[]) => void;
   // Köparens egna ord (tidigare fritextsvar) som används för att föreslå relevanta områden.
   freetext?: string;
+  // För mätning: vilka områden som visades som förslag, och om köparen tyckte att de stämde.
+  onSuggested?: (pairs: { roleId: string; groupId: string }[]) => void;
+  onFeedback?: (v: 'ja' | 'nej') => void;
 }
 
 const STOP = new Set(['inom', 'under', 'behöver', 'verksamhet', 'verksamheten', 'organisationen', 'kommer', 'vilka', 'vilken', 'också', 'några', 'skulle', 'finns', 'arbeta', 'arbetet', 'andra', 'denna', 'dessa', 'måste', 'vill']);
@@ -36,7 +39,7 @@ function searchTerms(text: string): string[] {
 
 // LI3 steg 3 (valfritt): välj upp till tre kompetensområden per yrkesroll. Områdena är JobTech-kompetensgrupper som
 // hör till rollens SSYK-grupp. Man kan fördjupa ett område till enskilda kompetenser, eller hoppa över rollen.
-export function CompetencePicker({ roles, needs, onChange, freetext = '' }: CompetencePickerProps) {
+export function CompetencePicker({ roles, needs, onChange, freetext = '', onSuggested, onFeedback }: CompetencePickerProps) {
   const [groups, setGroups] = useState<Record<string, CompetenceGroup[]>>({});
   const [loaded, setLoaded] = useState(false);
   const [openRole, setOpenRole] = useState<string | null>(null);
@@ -44,14 +47,15 @@ export function CompetencePicker({ roles, needs, onChange, freetext = '' }: Comp
   const [courses, setCourses] = useState<ReportCourse[]>([]);
   const { marketplace } = useMarketplace();
   const [suggestions, setSuggestions] = useState<GroupSuggestion[]>([]);
+  const [feedback, setFeedback] = useState<'ja' | 'nej' | null>(null);
   const [suggestState, setSuggestState] = useState<'idle' | 'loading' | 'done' | 'failed'>('idle');
   const roleKey = roles.map((r) => r.id).join(',');
   // Nya roller eller ny text gör gamla förslag inaktuella.
-  useEffect(() => { setSuggestions([]); setSuggestState('idle'); }, [roleKey, freetext]);
+  useEffect(() => { setSuggestions([]); setSuggestState('idle'); setFeedback(null); }, [roleKey, freetext]);
   const runSuggest = () => {
     setSuggestState('loading');
     fetchGroupSuggestions(roles, freetext)
-      .then((s) => { setSuggestions(s); setSuggestState('done'); })
+      .then((s) => { setSuggestions(s); setSuggestState('done'); onSuggested?.(s.map((x) => ({ roleId: x.roleId, groupId: x.groupId }))); })
       .catch(() => setSuggestState('failed'));
   };
   const terms = useMemo(() => searchTerms(freetext), [freetext]);
@@ -115,7 +119,22 @@ export function CompetencePicker({ roles, needs, onChange, freetext = '' }: Comp
         <div className="rounded-lg bg-blue-50 p-3 text-sm text-slate-700" aria-live="polite">
           {suggestState === 'done' ? (
             suggestions.length > 0
-              ? 'Vi har markerat områden som passar dina svar. Inget är valt åt dig, granska och välj själv.'
+              ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <span>Vi har markerat områden som passar dina svar. Inget är valt åt dig, granska och välj själv.</span>
+                  {feedback ? <span className="text-slate-500">Tack för svaret.</span> : (
+                    <span className="inline-flex items-center gap-2">
+                      <span className="font-medium">Stämmer förslagen?</span>
+                      {(['ja', 'nej'] as const).map((v) => (
+                        <button key={v} type="button" onClick={() => { setFeedback(v); onFeedback?.(v); }}
+                          className="min-h-[44px] px-4 rounded-full border border-blue-600 text-blue-700 hover:bg-blue-100">
+                          {v === 'ja' ? 'Ja' : 'Nej'}
+                        </button>
+                      ))}
+                    </span>
+                  )}
+                </div>
+              )
               : 'Dina svar pekade inte tydligt på något område. Välj själv nedan.'
           ) : (
             <div className="flex flex-wrap items-center gap-3">

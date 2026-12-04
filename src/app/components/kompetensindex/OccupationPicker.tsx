@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
+import { fetchRoleSuggestions, type RoleSuggestion } from '../../../lib/competenceSuggestions';
 import {
   fetchOccupationFields,
   searchOccupationNames,
@@ -13,17 +14,32 @@ interface OccupationPickerProps {
   fields: OccupationField[];
   roles: OccupationName[];
   onChange: (fields: OccupationField[], roles: OccupationName[]) => void;
+  // Köparens egna ord; med dem kan AI föreslå roller inom de valda områdena.
+  freetext?: string;
+  // Anropas med id:n på de roller som visades som förslag (för att mäta hur ofta de godtas).
+  onSuggested?: (roleIds: string[]) => void;
 }
 
 // LI3 steg 1: välj upp till tre yrkesområden som chips. Steg 2: sök yrkesroller per valt område.
 // Varje val är ett JobTech concept-id. Tas ett område bort försvinner dess roller också.
-export function OccupationPicker({ fields, roles, onChange }: OccupationPickerProps) {
+export function OccupationPicker({ fields, roles, onChange, freetext = '', onSuggested }: OccupationPickerProps) {
   const [allFields, setAllFields] = useState<OccupationField[]>([]);
   const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     fetchOccupationFields().then(setAllFields).catch(() => setLoadFailed(true));
   }, []);
+
+  const [suggested, setSuggested] = useState<RoleSuggestion[]>([]);
+  const [sState, setSState] = useState<'idle' | 'loading' | 'done' | 'failed'>('idle');
+  const fieldKey = fields.map((f) => f.id).join(',');
+  useEffect(() => { setSuggested([]); setSState('idle'); }, [fieldKey, freetext]);
+  const runSuggest = () => {
+    setSState('loading');
+    fetchRoleSuggestions(fields.map((f) => f.id), freetext)
+      .then((r) => { setSuggested(r); setSState('done'); onSuggested?.(r.map((x) => x.id)); })
+      .catch(() => setSState('failed'));
+  };
 
   const selectedIds = new Set(fields.map((f) => f.id));
   const full = fields.length >= MAX_FIELDS;
@@ -79,12 +95,31 @@ export function OccupationPicker({ fields, roles, onChange }: OccupationPickerPr
       {fields.length > 0 && (
         <div className="space-y-4">
           <p className="text-sm font-medium text-slate-700">2. Välj yrkesroller i varje område (minst en per område)</p>
+          {freetext.trim().length >= 15 && (
+            <div className="rounded-lg bg-blue-50 p-3 text-sm text-slate-700" aria-live="polite">
+              {sState === 'done' ? (
+                suggested.length > 0
+                  ? 'Vi har föreslagit roller som passar dina svar. Inget är valt åt dig, lägg till dem du vill ha.'
+                  : 'Dina svar pekade inte tydligt på någon roll. Sök själv nedan.'
+              ) : (
+                <div className="flex flex-wrap items-center gap-3">
+                  <span>Vill du ha rollförslag utifrån vad du skrev tidigare? Dina svar skickas till AI-tjänsten.</span>
+                  <button type="button" onClick={runSuggest} disabled={sState === 'loading'}
+                    className="min-h-[44px] px-4 rounded-full border border-blue-600 text-blue-700 font-medium hover:bg-blue-100 disabled:opacity-60">
+                    {sState === 'loading' ? 'Hämtar förslag …' : sState === 'failed' ? 'Försök igen' : 'Föreslå roller'}
+                  </button>
+                  {sState === 'failed' && <span className="text-slate-500">Kunde inte hämta förslag just nu.</span>}
+                </div>
+              )}
+            </div>
+          )}
           {fields.map((f) => (
             <FieldRoles
               key={f.id}
               field={f}
               roles={roles.filter((r) => r.fieldId === f.id)}
               allRoles={roles}
+              suggested={suggested.filter((x) => x.fieldId === f.id && !roles.some((r) => r.id === x.id))}
               onAdd={(occ) => addRole(f.id, occ)}
               onRemove={removeRole}
             />
@@ -96,11 +131,12 @@ export function OccupationPicker({ fields, roles, onChange }: OccupationPickerPr
 }
 
 function FieldRoles({
-  field, roles, allRoles, onAdd, onRemove,
+  field, roles, allRoles, suggested, onAdd, onRemove,
 }: {
   field: OccupationField;
   roles: OccupationName[];
   allRoles: OccupationName[];
+  suggested: RoleSuggestion[];
   onAdd: (occ: OccupationName) => void;
   onRemove: (id: string) => void;
 }) {
@@ -180,6 +216,20 @@ function FieldRoles({
           <p className="mt-1 text-xs text-slate-500">Inga träffar i det här området.</p>
         )}
       </div>
+
+      {suggested.length > 0 && (
+        <div className="flex flex-wrap gap-2 mt-3">
+          {suggested.map((x) => (
+            <button key={x.id} type="button"
+              onClick={() => onAdd({ id: x.id, label: x.label, ssyk4Id: x.ssyk4Id, ssyk4Label: x.ssyk4Label, fieldId: x.fieldId })}
+              className="min-h-[44px] px-4 py-2 rounded-full text-sm border border-dashed border-blue-600 text-blue-700 bg-white hover:bg-blue-50 text-left">
+              <Plus className="inline w-4 h-4 mr-1 -mt-0.5" aria-hidden="true" />{x.label}
+              <span className="ml-2 text-xs font-semibold">Föreslagen</span>
+              <span className="block text-xs text-slate-600 font-normal">{x.reason}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {roles.length > 0 && (
         <div className="flex flex-wrap gap-2 mt-3">

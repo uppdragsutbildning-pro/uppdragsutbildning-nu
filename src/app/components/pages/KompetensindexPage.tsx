@@ -48,6 +48,8 @@ interface Answers {
   li3Fields?: OccupationField[];
   // Valda kompetensbehov per roll (LI3 steg 3, valfritt). Max tre grupper per roll.
   li3Needs?: CompetenceNeed[];
+  // Mätning av AI-hjälpen i LI3: vad som föreslogs och om köparen tyckte att områdesförslagen stämde.
+  aiHelp?: { roles?: string[]; areas?: { roleId: string; groupId: string }[]; feedback?: 'ja' | 'nej' };
 }
 
 const initialAnswers: Answers = {
@@ -267,6 +269,14 @@ export function KompetensindexPage() {
           yrkesroller: answers.li3,
           kompetenser: answers.li3Needs ?? [],
           taxonomy_version: taxonomyVersion,
+          // Anonym mätning: antal förslag som visades och hur många som godtogs. Inga fritexter.
+          ai_hjalp: answers.aiHelp ? {
+            roller_foreslagna: answers.aiHelp.roles?.length ?? 0,
+            roller_valda: (answers.aiHelp.roles ?? []).filter((id) => answers.li3.some((r) => r.id === id)).length,
+            omraden_foreslagna: answers.aiHelp.areas?.length ?? 0,
+            omraden_valda: (answers.aiHelp.areas ?? []).filter((a) => (answers.li3Needs ?? []).some((n) => n.roleId === a.roleId && n.groupId === a.groupId)).length,
+            stammer: answers.aiHelp.feedback ?? null,
+          } : null,
         },
         created_at: new Date().toISOString(),
       };
@@ -793,6 +803,8 @@ export function KompetensindexPage() {
               <OccupationPicker
                 fields={answers.li3Fields ?? []}
                 roles={answers.li3}
+                freetext={[answers.af4, answers.pf5, answers.tr4].filter(Boolean).join(' ')}
+                onSuggested={(roles) => setAnswers((prev) => ({ ...prev, aiHelp: { ...prev.aiHelp, roles } }))}
                 onChange={(fields, roles) => setAnswers((prev) => ({
                   ...prev,
                   li3Fields: fields,
@@ -805,6 +817,8 @@ export function KompetensindexPage() {
                 roles={answers.li3}
                 needs={answers.li3Needs ?? []}
                 freetext={[answers.af4, answers.pf5, answers.tr4].filter(Boolean).join(' ')}
+                onSuggested={(areas) => setAnswers((prev) => ({ ...prev, aiHelp: { ...prev.aiHelp, areas } }))}
+                onFeedback={(feedback) => setAnswers((prev) => ({ ...prev, aiHelp: { ...prev.aiHelp, feedback } }))}
                 onChange={(needs) => setAnswers((prev) => ({ ...prev, li3Needs: needs }))}
               />
             </QuestionCard>
