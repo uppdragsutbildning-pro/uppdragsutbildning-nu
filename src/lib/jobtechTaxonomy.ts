@@ -248,3 +248,44 @@ export async function resolveNeedSkillIds(needs: CompetenceNeed[]): Promise<stri
   }
   return [...ids];
 }
+
+// ── Rangordning av kompetensområden (LI3 steg 3) ────────────────────────
+
+export interface GroupInsight {
+  // Antal kompetenser i området vars namn nämns i köparens egna ord.
+  textHits: number;
+  // Alla kompetens-id:n i området för rollen (används för att räkna matchande kurser).
+  skillIds: Set<string>;
+}
+
+export const insightKey = (ssyk4Id: string, groupId: string) => `${ssyk4Id}|${groupId}`;
+
+// Hämtar per område vilka kompetenser det innehåller och hur många som nämns i sökorden.
+export async function fetchGroupInsights(
+  pairs: { ssyk4Id: string; groupId: string }[],
+  terms: string[]
+): Promise<Map<string, GroupInsight>> {
+  const out = new Map<string, GroupInsight>();
+  if (pairs.length === 0) return out;
+  for (const p of pairs) out.set(insightKey(p.ssyk4Id, p.groupId), { textHits: 0, skillIds: new Set() });
+  try {
+    const [ids, scores] = await Promise.all([
+      supabase.rpc('taxonomy_group_skill_ids', { p_pairs: pairs }),
+      terms.length > 0 ? supabase.rpc('taxonomy_group_text_scores', { p_pairs: pairs, p_terms: terms }) : Promise.resolve({ data: [], error: null }),
+    ]);
+    if (!ids.error && Array.isArray(ids.data)) {
+      for (const r of ids.data as { ssyk4_id: string; group_id: string; skill_id: string }[]) {
+        out.get(insightKey(r.ssyk4_id, r.group_id))?.skillIds.add(r.skill_id);
+      }
+    }
+    if (!scores.error && Array.isArray(scores.data)) {
+      for (const r of scores.data as { ssyk4_id: string; group_id: string; hits: number }[]) {
+        const g = out.get(insightKey(r.ssyk4_id, r.group_id));
+        if (g) g.textHits = r.hits;
+      }
+    }
+  } catch {
+    // utan insikter visas områdena i ursprunglig ordning
+  }
+  return out;
+}

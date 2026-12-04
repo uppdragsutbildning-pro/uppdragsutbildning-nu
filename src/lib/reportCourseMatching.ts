@@ -83,7 +83,7 @@ const THRESHOLD = 3;
 
 // Breda ord som förekommer i många kurser. De ger bara en svag träff, annars matchar till exempel
 // "digital" varje kurs med digital i titeln, oavsett vad rekommendationen handlar om.
-const GENERIC = new Set([
+export const GENERIC = new Set([
   'digital', 'digitala', 'ledarskap', 'strategi', 'strategisk', 'chefer', 'chef', 'utveckling',
   'kompetens', 'lärande', 'verksamhet', 'verksamhetsutveckling', 'arbetssätt', 'program', 'kvalitet',
 ]);

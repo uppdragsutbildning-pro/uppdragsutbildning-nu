@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useMarketplace } from '../../../lib/marketplaceContext';
+import { GENERIC, loadCoursesForReport, type ReportCourse } from '../../../lib/reportCourseMatching';
 import {
+  fetchGroupInsights,
+  insightKey,
+  type GroupInsight,
   fetchGroupSkills,
   fetchRoleCompetenceGroups,
   MAX_NEEDS_PER_ROLE,
@@ -13,14 +18,38 @@ interface CompetencePickerProps {
   roles: OccupationName[];
   needs: CompetenceNeed[];
   onChange: (needs: CompetenceNeed[]) => void;
+  // Köparens egna ord (tidigare fritextsvar) som används för att föreslå relevanta områden.
+  freetext?: string;
+}
+
+const STOP = new Set(['inom', 'under', 'behöver', 'verksamhet', 'verksamheten', 'organisationen', 'kommer', 'vilka', 'vilken', 'också', 'några', 'skulle', 'finns', 'arbeta', 'arbetet', 'andra', 'denna', 'dessa', 'måste', 'vill']);
+const BROAD = /^(övriga|certifikat|yrkesbevis|allmänna|examen|körkort|språk)/i;
+
+function searchTerms(text: string): string[] {
+  const out = new Set<string>();
+  for (const raw of text.toLowerCase().split(/[^a-zåäö0-9]+/)) {
+    if (raw.length >= 5 && !STOP.has(raw) && !GENERIC.has(raw)) out.add(raw);
+  }
+  return [...out].slice(0, 30);
 }
 
 // LI3 steg 3 (valfritt): välj upp till tre kompetensområden per yrkesroll. Områdena är JobTech-kompetensgrupper som
 // hör till rollens SSYK-grupp. Man kan fördjupa ett område till enskilda kompetenser, eller hoppa över rollen.
-export function CompetencePicker({ roles, needs, onChange }: CompetencePickerProps) {
+export function CompetencePicker({ roles, needs, onChange, freetext = '' }: CompetencePickerProps) {
   const [groups, setGroups] = useState<Record<string, CompetenceGroup[]>>({});
   const [loaded, setLoaded] = useState(false);
   const [openRole, setOpenRole] = useState<string | null>(null);
+  const [insights, setInsights] = useState<Map<string, GroupInsight>>(new Map());
+  const [courses, setCourses] = useState<ReportCourse[]>([]);
+  const { marketplace } = useMarketplace();
+  const terms = useMemo(() => searchTerms(freetext), [freetext]);
+  const termKey = terms.join(',');
+
+  useEffect(() => {
+    let active = true;
+    loadCoursesForReport(marketplace).then((c) => { if (active) setCourses(c); }).catch(() => {});
+    return () => { active = false; };
+  }, [marketplace?.id]);
 
   const ssykIds = useMemo(() => [...new Set(roles.map((r) => r.ssyk4Id).filter((x): x is string => !!x))], [roles]);
   const key = ssykIds.join(',');
@@ -31,6 +60,22 @@ export function CompetencePicker({ roles, needs, onChange }: CompetencePickerPro
     fetchRoleCompetenceGroups(ssykIds).then((g) => { if (active) { setGroups(g); setLoaded(true); } });
     return () => { active = false; };
   }, [key]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    const pairs = Object.entries(groups).flatMap(([ssyk4Id, gs]) => gs.map((g) => ({ ssyk4Id, groupId: g.id })));
+    let active = true;
+    fetchGroupInsights(pairs, terms).then((m) => { if (active) setInsights(m); });
+    return () => { active = false; };
+  }, [loaded, groups, termKey]);
+
+  // Kurskopplingar visas bara när katalogen har taggade kurser, annars vore "ingen kurs än" vilseledande.
+  const anyTagged = useMemo(() => courses.some((c) => (c.ssyk_skills ?? []).some((t) => t.source === 'ssyk')), [courses]);
+  const courseCount = (ssyk4Id: string, groupId: string) => {
+    const ids = insights.get(insightKey(ssyk4Id, groupId))?.skillIds;
+    if (!ids || ids.size === 0) return 0;
+    return courses.filter((c) => (c.ssyk_skills ?? []).some((t) => t.source === 'ssyk' && ids.has(t.id))).length;
+  };
 
   if (roles.length === 0) return null;
 
@@ -59,6 +104,8 @@ export function CompetencePicker({ roles, needs, onChange }: CompetencePickerPro
           key={role.id}
           role={role}
           groups={groups[role.ssyk4Id!]}
+          hits={(g) => insights.get(insightKey(role.ssyk4Id!, g))?.textHits ?? 0}
+          courseCount={anyTagged ? (g) => courseCount(role.ssyk4Id!, g) : undefined}
           needs={needs.filter((n) => n.roleId === role.id)}
           expanded={current === role.id}
           onToggle={() => setOpenRole(current === role.id ? '' : role.id)}
@@ -70,10 +117,12 @@ export function CompetencePicker({ roles, needs, onChange }: CompetencePickerPro
 }
 
 function RoleNeeds({
-  role, groups, needs, expanded, onToggle, onChange,
+  role, groups, hits, courseCount, needs, expanded, onToggle, onChange,
 }: {
   role: OccupationName;
   groups: CompetenceGroup[];
+  hits: (groupId: string) => number;
+  courseCount?: (groupId: string) => number;
   needs: CompetenceNeed[];
   expanded: boolean;
   onToggle: () => void;
@@ -84,6 +133,15 @@ function RoleNeeds({
   const [deepen, setDeepen] = useState<string | null>(null);
   const [skills, setSkills] = useState<GroupSkill[]>([]);
   const [loadingSkills, setLoadingSkills] = useState(false);
+
+  const [showAll, setShowAll] = useState(false);
+  const scored = groups.map((g, i) => ({ g, i, h: hits(g.id), c: courseCount?.(g.id) ?? 0, broad: BROAD.test(g.label) }));
+  scored.sort((a, b) => (b.h - a.h) || (b.c - a.c) || (Number(a.broad) - Number(b.broad)) || (a.i - b.i));
+  const isRec = (x: (typeof scored)[number]) => !x.broad && (x.h > 0 || x.c > 0);
+  const hasRec = scored.some(isRec);
+  // Valda områden visas alltid, även om de annars ligger i den hopfällda listan.
+  const primary = scored.filter((x) => byGroup.has(x.g.id) || (hasRec ? isRec(x) : !x.broad));
+  const rest = scored.filter((x) => !primary.includes(x));
 
   const toggle = (g: CompetenceGroup) => {
     if (byGroup.has(g.id)) {
@@ -111,6 +169,32 @@ function RoleNeeds({
     }));
   };
 
+  const Chip = ({ x }: { x: (typeof scored)[number] }) => {
+    const g = x.g;
+    const on = byGroup.has(g.id);
+    const disabled = !on && full;
+    return (
+      <button
+        type="button"
+        onClick={() => toggle(g)}
+        disabled={disabled}
+        aria-pressed={on}
+        className={`min-h-[44px] px-4 py-2 rounded-full text-sm border transition-colors text-left ${
+          on
+            ? 'bg-blue-100 border-blue-600 text-blue-700'
+            : disabled
+              ? 'bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed'
+              : 'bg-white border-slate-200 text-slate-600 hover:bg-blue-50'
+        }`}
+      >
+        {g.label}
+        {courseCount && (
+          <span className="block text-xs text-slate-500">{x.c > 0 ? `${x.c} ${x.c === 1 ? 'kurs' : 'kurser'}` : 'ingen kurs än'}</span>
+        )}
+      </button>
+    );
+  };
+
   return (
     <div className="border border-slate-200 rounded-xl bg-white">
       <button
@@ -125,30 +209,19 @@ function RoleNeeds({
 
       {expanded && (
         <div className="px-4 pb-4 space-y-3">
+          {hasRec && <p className="text-xs text-slate-500">Områden som passar dina svar eller har kurser står först.</p>}
           <div className="flex flex-wrap gap-2">
-            {groups.map((g) => {
-              const on = byGroup.has(g.id);
-              const disabled = !on && full;
-              return (
-                <button
-                  key={g.id}
-                  type="button"
-                  onClick={() => toggle(g)}
-                  disabled={disabled}
-                  aria-pressed={on}
-                  className={`min-h-[44px] px-4 py-2 rounded-full text-sm border transition-colors text-left ${
-                    on
-                      ? 'bg-blue-100 border-blue-600 text-blue-700'
-                      : disabled
-                        ? 'bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed'
-                        : 'bg-white border-slate-200 text-slate-600 hover:bg-blue-50'
-                  }`}
-                >
-                  {g.label}
-                </button>
-              );
-            })}
+            {primary.map((x) => <Chip key={x.g.id} x={x} />)}
           </div>
+          {rest.length > 0 && (
+            <div>
+              <button type="button" onClick={() => setShowAll(!showAll)} aria-expanded={showAll}
+                className="min-h-[44px] text-sm text-blue-700 font-medium">
+                {showAll ? 'Dölj övriga områden' : `Visa alla områden (${rest.length} till)`}
+              </button>
+              {showAll && <div className="flex flex-wrap gap-2 mt-1">{rest.map((x) => <Chip key={x.g.id} x={x} />)}</div>}
+            </div>
+          )}
 
           {needs.map((n) => {
             const g = groups.find((x) => x.id === n.groupId);

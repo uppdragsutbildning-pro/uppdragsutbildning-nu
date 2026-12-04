@@ -804,6 +804,7 @@ export function KompetensindexPage() {
               <CompetencePicker
                 roles={answers.li3}
                 needs={answers.li3Needs ?? []}
+                freetext={[answers.af4, answers.pf5, answers.tr4].filter(Boolean).join(' ')}
                 onChange={(needs) => setAnswers((prev) => ({ ...prev, li3Needs: needs }))}
               />
             </QuestionCard>
