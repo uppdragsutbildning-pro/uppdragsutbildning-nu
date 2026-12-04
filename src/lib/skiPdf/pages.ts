@@ -160,86 +160,12 @@ export function overviewPage(k: Kit, inp: PdfInput) {
   });
 }
 
-// ── 3. Organisationen och så läser du rapporten ─────────────────────────
-
-export function organisationPage(k: Kit, inp: PdfInput) {
-  const { answers } = inp.result;
-  k.newPage();
-  let y = k.header('02 / Organisationsprofil', 'Om organisationen', 'Grunduppgifter och hur rapporten ska läsas.');
-
-  const rows: [string, string][] = [
-    ['FÖRETAG', answers.companyName],
-    ['BRANSCH', answers.industry || '-'],
-    ['ANTAL ANSTÄLLDA', answers.companySize || '-'],
-    ['RESPONDENTENS ROLL', answers.userRole || '-'],
-    ['DATUM', dateStr(inp.createdAt)],
-  ];
-  for (const [label, value] of rows) {
-    k.card(X, y, CONTENT_W, 11, { fill: COLOR.bg, border: null, r: 3 });
-    k.text(label, X + 5, y + 4.1, { size: 7.5, color: COLOR.muted });
-    k.text(value, X + 60, y + 3.4, { size: 10.5, bold: true, w: CONTENT_W - 66 });
-    y += 13;
-  }
-  y += 4;
-
-  // Så läser du rapporten
-  const boxH = 92;
-  k.card(X, y, CONTENT_W, boxH, { fill: COLOR.accentDim, border: null, r: 4 });
-  k.text('Så läser du rapporten', X + 6, y + 6, { size: 12, bold: true, color: COLOR.accent });
-  let cy = y + 14;
-  cy = k.para(
-    'Resultatet bygger på självskattning i fyra dimensioner, med värden mellan 0 och 100. Högre poäng betyder alltid större behov eller större begränsning, så ett lågt värde är bra. Totalpoängen är medelvärdet av de fyra dimensionerna.',
-    X + 6, cy, CONTENT_W - 12, { size: 9, color: COLOR.fg }
-  ) + 3;
-  const bw = (CONTENT_W - 12 - 3 * 3) / 4;
-  BANDS.forEach((b, i) => {
-    const bx = X + 6 + i * (bw + 3);
-    k.card(bx, cy, bw, 22, { fill: bandBg(b), border: bandBorder(b), r: 2.5 });
-    k.text(b.label, bx + 3, cy + 3, { size: 9, bold: true, color: bandColor(b) });
-    k.text(`${b.range} p`, bx + 3, cy + 8, { size: 7.5, color: COLOR.muted });
-    k.text(['Goda förutsättningar', 'Områden att stärka', 'Riktade insatser', 'Omedelbara insatser'][i], bx + 3, cy + 12, { size: 7.5, color: COLOR.muted, w: bw - 5, lineHeight: 1.25 });
-  });
-  cy += 27;
-  for (const d of DIM_KEYS) {
-    cy = k.para(`${dimAbbr(d)} ${DIMS[d].label}: ${DIMS[d].reading}`, X + 6, cy, CONTENT_W - 12, { size: 8, color: COLOR.muted, lineHeight: 1.3 }) + 1.2;
-  }
-  k.focusQuestion('Vilka återkommande teman i organisationens svar behöver ledningen ta ställning till?');
-}
-
-// ── 4. Organisationens röst ─────────────────────────────────────────────
-
-export function voicePage(k: Kit, inp: PdfInput) {
-  const { voice } = inp.analysis;
-  k.newPage();
-  let y = k.header('03 / Organisationens röst', 'Era egna ord', 'Svaren på de öppna frågorna och era val av insatser, sammanfattade. Underlaget är en respondents svar.');
-  const cards = [
-    { k: 'FÖRÄNDRINGSDRIVARE', q: 'Vad driver förändringen?', t: voice.drivers, c: COLOR.accent },
-    { k: 'FRIKTION I VARDAGEN', q: 'Vad tar längre tid eller skjuts upp?', t: voice.friction, c: COLOR.red },
-    { k: 'KRITISKA FÖRMÅGOR', q: 'Vad behöver stärkas de närmaste 12-24 månaderna?', t: voice.capabilities, c: COLOR.orange },
-    { k: 'ÖNSKADE INSATSER', q: 'Hur vill ni utveckla kompetensen?', t: voice.wishes, c: COLOR.green },
-  ];
-  const w = (CONTENT_W - 5) / 2;
-  cards.forEach((c, i) => {
-    const x = X + (i % 2) * (w + 5);
-    const cy = y + Math.floor(i / 2) * 62;
-    k.accentCard(x, cy, w, 57, c.c);
-    k.text(c.k, x + 6, cy + 5, { size: 7.5, bold: true, color: c.c });
-    const qh = k.text(c.q, x + 6, cy + 10.5, { size: 10.5, bold: true, w: w - 12 });
-    k.text(c.t, x + 6, cy + 11 + qh + 2, { size: 9, color: COLOR.muted, w: w - 12 });
-  });
-  y += 2 * 62 + 2;
-  k.card(X, y, CONTENT_W, 24, { fill: COLOR.bg, border: null, r: 3 });
-  k.text('Så läser du sidan', X + 6, y + 5, { size: 10, bold: true });
-  k.para('Texterna är en sammanfattning av vad respondenten skrev, omformulerad för läsbarhet. Inga uppgifter har lagts till. De hjälper dig att tolka indexvärdena med verksamhetsnära exempel.', X + 6, y + 10.5, CONTENT_W - 12, { size: 8.5, color: COLOR.muted });
-  k.focusQuestion('Vilka teman i era svar bekräftar, förklarar eller utmanar indexresultaten?');
-}
-
 // ── 5. Profil ───────────────────────────────────────────────────────────
 
 export function profilePage(k: Kit, inp: PdfInput) {
   const { scores } = inp.result;
   k.newPage();
-  let y = k.header('04 / Profil', 'Era fyra dimensioner', 'Varje dimension visas på skalan 0 till 100. Högre poäng betyder större behov eller större begränsning.');
+  let y = k.header('02 / Profil', 'Era fyra dimensioner', 'Varje dimension visas på skalan 0 till 100. Högre poäng betyder större behov eller större begränsning.');
   k.card(X, y, CONTENT_W, 78, { r: 4 });
   k.radar(PAGE.w / 2, y + 40, 29, DIM_KEYS.map((d) => scores[d]), DIM_KEYS.map((d) => `${dimAbbr(d)} ${DIMS[d].label}`));
   y += 78 + 5;
@@ -268,6 +194,9 @@ export function dimensionPage(k: Kit, inp: PdfInput, d: DimKey, index: number) {
   const q = DIM_QUESTIONS[d];
   const a = answers as unknown as Record<string, any>;
   const dd = inp.analysis.deepDive?.[d];
+  // Högst fem fokusfrågor i hela rapporten: dimensionssidorna ställer bara frågan för den dimension som behöver mest.
+  const weakest = DIM_KEYS.reduce((a, c) => (scores[a] >= scores[c] ? a : c));
+  const focus = () => { if (d === weakest) k.focusQuestion(DIM_ACTIONS[d].focus); };
 
   const scoreCard = (y: number): number => {
     const topH = 40;
@@ -333,7 +262,7 @@ export function dimensionPage(k: Kit, inp: PdfInput, d: DimKey, index: number) {
   };
 
   k.newPage();
-  const eyebrow = `05.${index + 1} / Dimension ${meta.abbr}`;
+  const eyebrow = `03.${index + 1} / Dimension ${meta.abbr}`;
   let y = k.header(eyebrow, meta.label, meta.question);
 
   if (!dd) {
@@ -341,7 +270,7 @@ export function dimensionPage(k: Kit, inp: PdfInput, d: DimKey, index: number) {
     y = answerBlock(y);
     y = freeBlock(y);
     actionsBlock(y);
-    k.focusQuestion(DIM_ACTIONS[d].focus);
+    focus();
     return;
   }
 
@@ -369,7 +298,7 @@ export function dimensionPage(k: Kit, inp: PdfInput, d: DimKey, index: number) {
     k.text('ATT SE UPP MED', X + 6, y + 4.5, { size: 7.5, bold: true, color: COLOR.orange });
     k.text(dd.watchOut, X + 6, y + 10, { size: 9.5, w: CONTENT_W - 14 });
   }
-  k.focusQuestion(DIM_ACTIONS[d].focus);
+  focus();
 
   k.newPage();
   y = k.header(`${eyebrow} · svar och åtgärder`, `${meta.label}: svar och åtgärder`);
@@ -384,7 +313,7 @@ export function quadrantPage(k: Kit, inp: PdfInput) {
   const { scores } = inp.result;
   const zone = zoneFor(scores.AF, scores.OK);
   k.newPage();
-  let y = k.header('06 / Förändringstryck', 'Tryck mot omställningskapacitet', 'Visar var genomförandeovisshet uppstår: hur snabbt arbetet förändras (AF) mot hur begränsad förmågan att ställa om är (OK).');
+  let y = k.header('04 / Förändringstryck', 'Tryck mot omställningskapacitet', 'Visar var genomförandeovisshet uppstår: hur snabbt arbetet förändras (AF) mot hur begränsad förmågan att ställa om är (OK).');
 
   const px = X + 18, pw = 140, ph = 100, py = y + 4;
   k.card(X, y - 2, CONTENT_W, ph + 24, { r: 4 });
@@ -467,7 +396,7 @@ function buildMapRows(inp: PdfInput): MapRow[] {
 
 export function riskMapPage(k: Kit, inp: PdfInput) {
   k.newPage();
-  let y = k.header('07 / Risk- och möjlighetskarta', 'Var behöver organisationen agera?', 'Kartan samlar de områden som bör förstärkas, säkras eller omsättas i handling.');
+  let y = k.header('05 / Risk- och möjlighetskarta', 'Var behöver organisationen agera?', 'Kartan samlar de områden som bör förstärkas, säkras eller omsättas i handling.');
   const cols = { area: X + 3, type: X + 58, prio: X + 90, dir: X + 112 };
   k.fill(COLOR.accent);
   k.doc.roundedRect(X, y, CONTENT_W, 9, 2, 2, 'F');
@@ -491,32 +420,6 @@ export function riskMapPage(k: Kit, inp: PdfInput) {
   k.focusQuestion('Vilka två områden behöver ledningen prioritera först för att minska risk och öka genomförandekraft?');
 }
 
-// ── 12. Fyra budskap ────────────────────────────────────────────────────
-
-export function messagesPage(k: Kit, inp: PdfInput) {
-  const { messages } = inp.analysis;
-  k.newPage();
-  const y = k.header('08 / Viktigaste insikterna', 'Fyra budskap att ta vidare', 'Styrka, svaghet, risk och möjlighet sammanfattar vad resultaten betyder.');
-  const items = [
-    { k: 'STYRKA', m: messages.strength, c: COLOR.green },
-    { k: 'SVAGHET', m: messages.weakness, c: COLOR.orange },
-    { k: 'RISK', m: messages.risk, c: COLOR.red },
-    { k: 'MÖJLIGHET', m: messages.opportunity, c: COLOR.accent },
-  ];
-  const w = (CONTENT_W - 5) / 2;
-  items.forEach((it, i) => {
-    const x = X + (i % 2) * (w + 5);
-    const cy = y + Math.floor(i / 2) * 66;
-    k.accentCard(x, cy, w, 61, it.c);
-    k.text(it.k, x + 6, cy + 5, { size: 7.5, bold: true, color: it.c });
-    const th = k.text(it.m.title, x + 6, cy + 10.5, { size: 11.5, bold: true, w: w - 12, lineHeight: 1.22 });
-    k.text(it.m.body, x + 6, cy + 12 + th + 1.5, { size: 9, color: COLOR.muted, w: w - 12 });
-  });
-  k.focusQuestion(inp.analysis.focus.messages);
-}
-
-// ── 13–14. Prioritering ─────────────────────────────────────────────────
-
 function initiativeColor(i: Initiative): RGB {
   if (i.effect >= 50 && i.effort < 50) return COLOR.green;
   if (i.effect >= 50) return COLOR.orange;
@@ -527,9 +430,10 @@ function initiativeColor(i: Initiative): RGB {
 export function priorityPages(k: Kit, inp: PdfInput) {
   const items = selectInitiatives(inp.result);
   k.newPage();
-  let y = k.header('09 / Prioritering', 'Effekt kontra genomförandeinsats', 'Insatserna är valda utifrån er profil och placerade efter förväntad effekt och hur mycket arbete de kräver.');
+  let y = k.header('06 / Prioritering', 'Effekt kontra genomförandeinsats', 'Insatserna är valda utifrån er profil och placerade efter förväntad effekt och hur mycket arbete de kräver.');
 
-  const px = X + 6, pw = CONTENT_W - 12, ph = 84, py = y + 4;
+  // Matrisen till vänster, insatsbehoven ni själva ser till höger.
+  const px = X + 6, pw = 100, ph = 80, py = y + 4;
   k.fill(COLOR.green);
   k.opacity(0.07, () => k.doc.rect(px, py, pw / 2, ph / 2, 'F'));
   k.stroke(COLOR.border);
@@ -546,66 +450,38 @@ export function priorityPages(k: Kit, inp: PdfInput) {
     const cy = py + ph - (it.effect / 100) * ph;
     k.circleNumber(n + 1, cx, cy, 3.6, initiativeColor(it), COLOR.white, 8.5);
   });
+
+  const { siScores } = inp.result;
+  const vals = [siScores.si1, siScores.si2, siScores.si3, siScores.si4];
+  const sx = px + pw + 10, sw = X + CONTENT_W - sx;
+  k.text('INSATSBEHOV NI SJÄLVA SER (0–100)', sx, py - 4.5, { size: 7.5, bold: true, color: COLOR.muted, w: sw });
+  SI_LABELS.forEach((label, i) => {
+    const ry = py + 4 + i * 19;
+    const pct = siToPct(vals[i]);
+    k.text(label, sx, ry, { size: 9, w: sw - 12 });
+    k.text(String(pct), sx + sw, ry, { size: 9, bold: true, color: bandColor(bandFor(pct)), align: 'right' });
+    k.bar(sx, ry + 6.5, sw, pct, bandColor(bandFor(pct)), 2.6);
+  });
   y = py + ph + 9;
 
   const colW = (CONTENT_W - 6) / 2;
   items.forEach((it, n) => {
     const x = X + (n % 2) * (colW + 6);
-    const cy = y + Math.floor(n / 2) * 24;
+    const cy = y + Math.floor(n / 2) * 21;
     k.circleNumber(n + 1, x + 3.4, cy + 3.4, 3.4, initiativeColor(it), COLOR.white, 8);
     k.text(it.label, x + 9, cy, { size: 9.5, bold: true, w: colW - 9 });
     k.text(it.why, x + 9, cy + 5, { size: 8, color: COLOR.muted, w: colW - 9, lineHeight: 1.28 });
   });
-  k.focusQuestion(inp.analysis.focus.priority);
-
-  // Sida 2: insatsbehov, val, rekommenderad start
-  k.newPage();
-  y = k.header('09 / Prioritering', 'Insatsbehov och val', 'Hur stort behov ni själva ser av olika insatser, och vilken typ av insats och upplägg ni valde.');
-  const { siScores } = inp.result;
-  const vals = [siScores.si1, siScores.si2, siScores.si3, siScores.si4];
-  k.card(X, y, CONTENT_W, 50, { r: 4 });
-  k.text('Insatsbehov ni själva ser (0-100)', X + 6, y + 5, { size: 10, bold: true });
-  SI_LABELS.forEach((label, i) => {
-    const ry = y + 13 + i * 8.5;
-    const pct = siToPct(vals[i]);
-    k.text(label, X + 6, ry, { size: 9 });
-    k.bar(X + 60, ry + 0.6, CONTENT_W - 60 - 20, pct, bandColor(bandFor(pct)), 2.6);
-    k.text(String(pct), X + CONTENT_W - 6, ry, { size: 9, bold: true, color: bandColor(bandFor(pct)), align: 'right' });
-  });
-  y += 55;
-
-  const li1 = inp.result.answers.li1 ?? [];
-  const li2 = inp.result.answers.li2 ?? [];
-  const w = (CONTENT_W - 5) / 2;
-  [['ÖNSKAD INSATSTYP', li1], ['ÖNSKAT UPPLÄGG', li2]].forEach(([title, list], i) => {
-    const x = X + i * (w + 5);
-    k.card(x, y, w, 30, { r: 3 });
-    k.text(String(title), x + 5, y + 5, { size: 7.5, bold: true, color: COLOR.accent });
-    const arr = list as string[];
-    let cx = x + 5, cy = y + 11;
-    if (!arr.length) k.text('Inget valt.', x + 5, cy, { size: 9, color: COLOR.muted });
-    arr.forEach((label) => {
-      k.doc.setFont('helvetica', 'bold');
-      k.doc.setFontSize(7.5);
-      const cw = k.doc.getTextWidth(label) + 5;
-      if (cx + cw > x + w - 5) { cx = x + 5; cy += 7; }
-      k.chip(label, cx, cy, { bg: COLOR.chip, color: COLOR.fg, size: 7.5 });
-      cx += cw + 2;
-    });
-  });
-  y += 36;
+  y += Math.ceil(items.length / 2) * 21 + 2;
 
   const start = recommendedStart(items);
-  [
-    { t: 'Rekommenderad start', b: `${start.map((s) => s.label).join(', ')} ger hög effekt med rimlig insats och skapar förutsättningar för mer träffsäkra satsningar.`, c: COLOR.green },
-    { t: 'Beslutsprincip', b: 'Börja med hög effekt och låg till måttlig insats. Starta större program först när målgrupp, behov och effektmått är tydliga.', c: COLOR.orange },
-  ].forEach((c, i) => {
-    const x = X + i * (w + 5);
-    k.accentCard(x, y, w, 40, c.c);
-    k.text(c.t, x + 6, y + 5, { size: 11, bold: true });
-    k.text(c.b, x + 6, y + 12, { size: 9, color: COLOR.muted, w: w - 12 });
-  });
-  k.focusQuestion('Vilka initiativ ger tillräcklig effekt för att motivera genomförandeinsatsen?');
+  const body = `${start.map((s) => s.label).join(', ')} ger hög effekt med rimlig insats. Börja med hög effekt och låg till måttlig insats, och starta större program först när målgrupp, behov och effektmått är tydliga.`;
+  const lines = k.wrap(body, CONTENT_W - 14, 9);
+  const h = k.textHeight(lines.length, 9) + 14;
+  k.accentCard(X, y, CONTENT_W, h, COLOR.green);
+  k.text('Rekommenderad start', X + 6, y + 4.5, { size: 10.5, bold: true });
+  k.text(body, X + 6, y + 11, { size: 9, color: COLOR.muted, w: CONTENT_W - 14 });
+  k.focusQuestion(inp.analysis.focus.priority);
 }
 
 // ── 15–16. Rekommendationer ─────────────────────────────────────────────
@@ -618,7 +494,7 @@ const courseBlockH = (c: MatchedCourse) => 10 + (c.coveredSkills.length ? 3.6 : 
 export function recommendationPages(k: Kit, inp: PdfInput) {
   const { analysis, courseMap, origin, via, showAdvisory } = inp;
   k.newPage();
-  k.header('10 / Rekommendationer', 'Vad vi rekommenderar', 'Under varje rekommendation visas utbildningar som matchar. Finns ingen färdig utbildning kan ni begära offert eller boka rådgivning.');
+  k.header('07 / Rekommendationer', 'Vad vi rekommenderar', 'Under varje rekommendation visas utbildningar som matchar. Finns ingen färdig utbildning kan ni begära offert eller boka rådgivning.');
   const suffix = via ? `?via=${encodeURIComponent(via)}` : '';
 
   analysis.recommendations.forEach((rec, i) => {
@@ -686,116 +562,11 @@ export function recommendationPages(k: Kit, inp: PdfInput) {
   });
 }
 
-// ── 17. Kompetensfokus ──────────────────────────────────────────────────
-
-export function skillsPages(k: Kit, inp: PdfInput) {
-  const { occupations, ssykSkills } = inp.result;
-  const { courseMap, origin, via } = inp;
-  k.newPage();
-  k.header('11 / Kompetensfokus', 'Yrkesroller och kompetenser', 'Era valda yrkesroller och deras kompetenser enligt SSYK 2012. Fyllda kompetenser täcks av en utbildning som föreslås i rekommendationerna.');
-
-  // Föreslagna kurser och vilka kompetenser de täcker.
-  const courseById = new Map<string, MatchedCourse>();
-  for (const list of courseMap.values()) for (const c of list) if (!courseById.has(c.id)) courseById.set(c.id, c);
-  const courses = [...courseById.values()];
-  const covered = new Set<string>();
-  for (const c of courses) for (const sk of c.coveredSkills) covered.add(sk.id);
-
-  const chips = (skills: { id: string; title: string }[], x0: number, w: number, y0: number, draw: boolean): number => {
-    let cx = x0, cy = y0;
-    for (const sk of skills) {
-      const label = sk.title.length > 46 ? sk.title.slice(0, 45) + '...' : sk.title;
-      k.doc.setFont('helvetica', 'bold');
-      k.doc.setFontSize(7.3);
-      const cw = k.doc.getTextWidth(label) + 5;
-      if (cx + cw > x0 + w) { cx = x0; cy += 7; }
-      if (draw) {
-        const isCov = covered.has(sk.id);
-        k.chip(label, cx, cy, { bg: isCov ? COLOR.accent : COLOR.accentDim, color: isCov ? COLOR.white : COLOR.accent, size: 7.3 });
-      }
-      cx += cw + 2;
-    }
-    return cy + 7;
-  };
-
-  if (!occupations.length && !ssykSkills.length) {
-    k.card(X, k.y, CONTENT_W, 20, { r: 3 });
-    k.text('Inga yrkesroller valdes i enkäten.', X + 6, k.y + 7, { size: 10, color: COLOR.muted });
-    return;
-  }
-
-  const allIds = new Set(ssykSkills.map((s) => s.id));
-  const coveredCount = [...allIds].filter((id) => covered.has(id)).length;
-  if (allIds.size > 0) {
-    const y = k.y;
-    k.card(X, y, CONTENT_W, 17, { r: 3 });
-    k.text(`${coveredCount} av ${allIds.size} kompetenser täcks av föreslagna utbildningar`, X + 6, y + 4, { size: 9.5, bold: true });
-    k.bar(X + 6, y + 11, CONTENT_W - 12, allIds.size ? Math.round((coveredCount / allIds.size) * 100) : 0, COLOR.accent, 2.4);
-    k.y = y + 21;
-  }
-
-  const groups = occupations.length
-    ? occupations.map((o) => ({ label: o.label, sub: o.ssykGroupLabel, skills: o.skills.map((s) => ({ id: s.id, title: s.title })) }))
-    : [{ label: 'Valda kompetenser', sub: null as string | null, skills: ssykSkills.map((s) => ({ id: s.id, title: s.title })) }];
-
-  for (const g of groups) {
-    // Täckta kompetenser först, så att de syns även när listan kapas.
-    const sorted = [...g.skills].sort((a, b) => Number(covered.has(b.id)) - Number(covered.has(a.id)));
-    const shown = sorted.slice(0, 30);
-    const extra = sorted.length - shown.length;
-    const probe = chips(shown, X + 6, CONTENT_W - 12, 0, false);
-    k.ensure(Math.min(probe + 20, 90));
-    const y = k.y;
-    const endY = chips(shown, X + 6, CONTENT_W - 12, y + 14, false);
-    const h = endY - y + 3 + (extra > 0 ? 5 : 0);
-    k.card(X, y, CONTENT_W, h, { r: 3 });
-    k.text(g.label, X + 6, y + 4.5, { size: 10.5, bold: true });
-    if (g.sub) k.text(g.sub, X + 6, y + 9.5, { size: 7.8, color: COLOR.muted });
-    chips(shown, X + 6, CONTENT_W - 12, y + 14, true);
-    if (extra > 0) k.text(`och ${extra} fler kompetenser`, X + 6, endY - 1, { size: 7.5, color: COLOR.muted });
-    k.y = y + h + 4;
-  }
-
-  // Utbildningar som täcker kompetenserna
-  k.ensure(30);
-  k.text('UTBILDNINGAR SOM TÄCKER ERA KOMPETENSER', X, k.y, { size: 7.5, bold: true, color: COLOR.accent });
-  k.y += 5.5;
-  if (courses.length === 0) {
-    k.y = k.para('Ingen färdig utbildning täcker era kompetenser ännu. Begär offert så tar vi fram förslag från lärosäten som utgår från era yrkesroller.', X, k.y, CONTENT_W, { size: 9, color: COLOR.muted }) + 2;
-    return;
-  }
-  const suffix = via ? `?via=${encodeURIComponent(via)}` : '';
-  for (const c of courses) {
-    const covLine = c.coveredSkills.length
-      ? `Täcker ${c.coveredSkills.length} av era kompetenser: ${c.coveredSkills.slice(0, 4).map((s) => s.title).join(', ')}${c.coveredSkills.length > 4 ? ` och ${c.coveredSkills.length - 4} till` : ''}`
-      : 'Matchar rekommendationerna men täcker ingen yrkeskompetens direkt.';
-    const lines = k.wrap(covLine, CONTENT_W - 12, 8);
-    const h = 13 + k.textHeight(lines.length, 8) + (c.matchedTags.length ? 6 : 0);
-    k.ensure(h + 3);
-    const y = k.y;
-    k.card(X, y, CONTENT_W, h, { r: 3 });
-    const url = `${origin}${c.slug ? `/kurs/${c.slug}` : `/training/${c.id}`}${suffix}`;
-    k.text(c.title, X + 6, y + 4.5, { size: 10, bold: true, color: COLOR.accent, w: CONTENT_W - 12 });
-    k.doc.link(X + 6, y + 4, CONTENT_W - 12, 5, { url });
-    k.text(c.providerName ?? '', X + 6, y + 9, { size: 7.8, color: COLOR.muted });
-    let cy = y + 13;
-    cy += k.text(covLine, X + 6, cy, { size: 8, color: COLOR.fg, w: CONTENT_W - 12 });
-    if (c.matchedTags.length) {
-      let tx = X + 6;
-      c.matchedTags.forEach((t) => {
-        const label = `${t.title.length > 34 ? t.title.slice(0, 33) + '...' : t.title} ${t.source.toUpperCase()}`;
-        tx += k.chip(label, tx, cy + 1, { bg: COLOR.chip, color: COLOR.fg, size: 6.2 }) + 2;
-      });
-    }
-    k.y = y + h + 3;
-  }
-}
-
 // ── 18. Handlingsplan ───────────────────────────────────────────────────
 
 export function roadmapPage(k: Kit, inp: PdfInput) {
   k.newPage();
-  const y = k.header('12 / Handlingsplan', 'Föreslagen väg framåt', 'En enkel 12-månadersplan från nuläge till effekt.');
+  const y = k.header('08 / Handlingsplan', 'Föreslagen väg framåt', 'En enkel 12-månadersplan från nuläge till effekt.');
   const steps = inp.analysis.roadmap;
   const gap = 46;
   k.fill(COLOR.border);

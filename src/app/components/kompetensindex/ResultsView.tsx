@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pencil, X, ChevronDown, ChevronUp, RefreshCw, Download } from 'lucide-react';
+import { Pencil, X, ChevronDown, ChevronUp, RefreshCw, Download, Lock } from 'lucide-react';
 import type { CPIResult } from '../pages/KompetensindexPage';
 import { useMarketplace } from '../../../lib/marketplaceContext';
 import {
@@ -9,17 +9,18 @@ import {
 } from '../../../lib/kompetensindexReport';
 import type { SkiReportSnapshot } from '../../../lib/skiReports';
 import { SaveReportPanel } from './report/SaveReportPanel';
-import { SkillCoverage } from './report/SkillCoverage';
 import { usePdfDownload } from './report/usePdfDownload';
 import { fetchDeepDive } from '../../../lib/skiDeepDive';
 import { ShortReport } from './report/ShortReport';
 import { PUBLIC_SITE_URL } from '../../../lib/siteUrl';
+import { ADVISORY_BOOKING_URL } from '../../../lib/advisory';
+import { useDeepAccess } from '../../../lib/deepAccess';
 import { resolveNeedSkillIds } from '../../../lib/jobtechTaxonomy';
 import { loadCoursesForReport, matchRecommendations, type ReportCourse } from '../../../lib/reportCourseMatching';
 import { DimensionRadar, PressureQuadrant, PriorityMatrix, ScoreGauge } from './report/ReportCharts';
 import {
-  Card, DimensionCards, FindingsList, FocusQuestion, InitiativeNeedBars, KeyFacts, MessageGrid,
-  RecommendationCard, Roadmap, ScaleLegend, Section, VoiceCards,
+  Card, DimensionCards, FindingsList, FocusQuestion, InitiativeNeedBars, KeyFacts,
+  RecommendationCard, Roadmap, ScaleLegend, Section,
 } from './report/ReportSections';
 
 interface ResultsViewProps {
@@ -164,6 +165,7 @@ function AnswerSummaryDrawer({
 
 export function ResultsView({ result, onReset, onEditStep, savedSnapshot, savedAt }: ResultsViewProps) {
   const readOnly = !!savedSnapshot;
+  const deepAccess = useDeepAccess();
   const navigate = useNavigate();
   const { marketplace, loading: marketplaceLoading } = useMarketplace();
   const { scores, siScores, ssykSkills, occupations, answers } = result;
@@ -258,7 +260,6 @@ export function ResultsView({ result, onReset, onEditStep, savedSnapshot, savedA
     [analysis.recommendations, courses, ssykSkills, needSkillIds, strictMatch]
   );
 
-  const hasSkills = ssykSkills.length > 0 || occupations.length > 0;
   const via = marketplace?.slug ?? null;
   // Partnermarknadsplatser är helt vitmärkta: CTC Nordics rådgivning visas bara på den öppna plattformen.
   const showAdvisory = !marketplace;
@@ -267,7 +268,7 @@ export function ResultsView({ result, onReset, onEditStep, savedSnapshot, savedA
   // Anropet delas mellan PDF och spara, och faller det används regelbaserad text.
   const deepDiveRef = useRef<Promise<Analysis> | null>(null);
   const prepare = (): Promise<Analysis> => {
-    if (readOnly || analysis.deepDive) return Promise.resolve(analysis);
+    if (readOnly || analysis.deepDive || !deepAccess) return Promise.resolve(analysis);
     if (!deepDiveRef.current) {
       deepDiveRef.current = fetchDeepDive(result).then((dd) => {
         const next = dd ? { ...analysis, deepDive: dd } : analysis;
@@ -332,7 +333,7 @@ export function ResultsView({ result, onReset, onEditStep, savedSnapshot, savedA
           </div>
         </div>
 
-        {!readOnly && <SaveReportPanel result={result} analysis={analysis} analysisReady={!aiLoading} pdf={pdf} prepare={prepare} />}
+        {!readOnly && <SaveReportPanel result={result} analysis={analysis} analysisReady={!aiLoading} pdf={pdf} prepare={prepare} deepLocked={!deepAccess} />}
 
         <div role="tablist" aria-label="Rapportvy" className="inline-flex p-1 rounded-[12px] bg-[var(--chip-bg)] -mt-6">
           {([['short', 'Kortrapport'], ['deep', 'Fördjupning']] as const).map(([id, label]) => (
@@ -348,7 +349,9 @@ export function ResultsView({ result, onReset, onEditStep, savedSnapshot, savedA
             via={via} showAdvisory={showAdvisory} pdf={shortPdf} onOpenDeep={() => { setView('deep'); window.scrollTo({ top: 0 }); }} />
         )}
 
-        {view === 'deep' && (<>
+        {view === 'deep' && !deepAccess && <DeepLock via={via} />}
+
+        {view === 'deep' && deepAccess && (<>
 
         {/* 1. Sammanfattning */}
         <Section eyebrow="01 / Sammanfattning" title="Ledningsöversikt" intro="Det viktigaste på en skärm: var ni står, vad som är starkast och vad som behöver prioriteras.">
@@ -415,20 +418,8 @@ export function ResultsView({ result, onReset, onEditStep, savedSnapshot, savedA
           <FocusQuestion>{analysis.focus.quadrant}</FocusQuestion>
         </Section>
 
-        {/* 4. Budskap */}
-        <Section eyebrow="04 / Viktigaste insikterna" title="Fyra budskap att ta vidare" intro="Styrka, svaghet, risk och möjlighet sammanfattar vad resultaten betyder.">
-          {aiLoading ? <SkeletonGrid /> : <MessageGrid messages={analysis.messages} />}
-          <FocusQuestion>{analysis.focus.messages}</FocusQuestion>
-        </Section>
-
-        {/* 5. Röst */}
-        <Section eyebrow="05 / Organisationens röst" title="Era egna ord"
-          intro="Svaren på de öppna frågorna och era val av insatser, sammanfattade. Underlaget är en respondents svar.">
-          {aiLoading ? <SkeletonGrid /> : <VoiceCards voice={analysis.voice} />}
-        </Section>
-
         {/* 6. Prioritering */}
-        <Section eyebrow="06 / Prioritering" title="Effekt mot genomförandeinsats"
+        <Section eyebrow="04 / Prioritering" title="Effekt mot genomförandeinsats"
           intro="Insatserna är valda utifrån er profil och placerade efter förväntad effekt och hur mycket arbete de kräver.">
           <div className="grid lg:grid-cols-[1fr_300px] gap-4 items-start">
             <Card><PriorityMatrix items={initiatives} /></Card>
@@ -451,14 +442,8 @@ export function ResultsView({ result, onReset, onEditStep, savedSnapshot, savedA
           <FocusQuestion>{analysis.focus.priority}</FocusQuestion>
         </Section>
 
-        {/* 7. Yrkesroller och kompetenser */}
-        {hasSkills && (
-          <SkillCoverage eyebrow="07 / Kompetensfokus" occupations={occupations} ssykSkills={ssykSkills} courseMap={courseMap}
-            coursesLoading={coursesLoading} via={via} showAdvisory={showAdvisory} />
-        )}
-
         {/* 8. Rekommendationer */}
-        <Section eyebrow={`0${hasSkills ? 8 : 7} / Rekommendationer`} title="Vad vi rekommenderar"
+        <Section eyebrow="05 / Rekommendationer" title="Vad vi rekommenderar"
           intro="Under varje rekommendation visas utbildningar som matchar. Finns ingen färdig utbildning kan ni begära offert eller boka ett rådgivningssamtal.">
           {aiLoading ? (
             <SkeletonGrid rows={3} single />
@@ -473,7 +458,7 @@ export function ResultsView({ result, onReset, onEditStep, savedSnapshot, savedA
         </Section>
 
         {/* 9. 12 månader */}
-        <Section eyebrow={`0${hasSkills ? 9 : 8} / Handlingsplan`} title="Föreslagen väg framåt" intro="En enkel 12-månadersplan från nuläge till effekt.">
+        <Section eyebrow="06 / Handlingsplan" title="Föreslagen väg framåt" intro="En enkel 12-månadersplan från nuläge till effekt.">
           {aiLoading ? <SkeletonGrid rows={2} single /> : <Roadmap steps={analysis.roadmap} />}
         </Section>
 
@@ -500,6 +485,29 @@ export function ResultsView({ result, onReset, onEditStep, savedSnapshot, savedA
 
       </div>
     </div>
+  );
+}
+
+function DeepLock({ via }: { via: string | null }) {
+  const navigate = useNavigate();
+  return (
+    <section className="rounded-[18px] border border-[var(--border)] bg-[var(--bg-raised)] px-6 sm:px-10 py-10 text-center">
+      <Lock className="w-7 h-7 mx-auto text-[var(--accent)] mb-3" aria-hidden="true" />
+      <h2 className="text-[clamp(1.3rem,3vw,1.7rem)] font-bold tracking-[-0.02em] mb-2">Fördjupningen är låst</h2>
+      <p className="text-[15px] text-[var(--fg-muted)] max-w-xl mx-auto mb-5">
+        Fördjupningen går igenom varje dimension med tolkning, vad som ligger bakom poängen och åtgärder, och ger en riskkarta, rekommendationer med matchade utbildningar och en 12-månadersplan. Som PDF. Kortrapporten ovan är gratis.
+      </p>
+      <div className="flex flex-col sm:flex-row gap-3 justify-center">
+        <a href={ADVISORY_BOOKING_URL} target="_blank" rel="noopener noreferrer"
+          className="min-h-[44px] inline-flex items-center justify-center px-6 py-3 bg-[var(--accent)] text-white rounded-[12px] text-sm font-semibold hover:bg-[var(--accent-hover)] transition-colors">
+          Kontakta oss för att aktivera
+        </a>
+        <button onClick={() => navigate(`/efterfraga${via ? `?via=${encodeURIComponent(via)}` : ''}`)}
+          className="min-h-[44px] px-6 py-3 border border-[var(--accent)] text-[var(--accent)] rounded-[12px] text-sm font-semibold hover:bg-[var(--accent-dim)] transition-colors">
+          Begär offert på utbildning
+        </button>
+      </div>
+    </section>
   );
 }
 

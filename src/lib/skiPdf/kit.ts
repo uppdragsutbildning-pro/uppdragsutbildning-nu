@@ -38,6 +38,8 @@ export const bandBorder = (b: Band): RGB => hex(b.border);
 
 export const PAGE = { w: 210, h: 297, mx: 18, top: 24, bottom: 22 };
 export const CONTENT_W = PAGE.w - PAGE.mx * 2;
+// Högst så många fokusfrågor i hela rapporten.
+export const MAX_FOCUS_QUESTIONS = 5;
 const PT = 0.3528; // mm per punkt
 const LH = 1.35;
 
@@ -200,6 +202,7 @@ export class Kit {
   focusQuestion(q: string) {
     const key = q.trim().toLowerCase().replace(/\s+/g, ' ');
     if (this.shownFocus.has(key)) return;
+    if (this.shownFocus.size >= MAX_FOCUS_QUESTIONS) return;
     this.shownFocus.add(key);
     const w = CONTENT_W;
     const lines = this.wrap(q, w - 12, 11, true);

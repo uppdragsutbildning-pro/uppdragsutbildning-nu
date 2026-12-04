@@ -4,8 +4,8 @@
 import { DIM_KEYS } from '../kompetensindexReport';
 import { COLOR, Kit, PAGE } from './kit';
 import {
-  appendixPages, coverPage, dimensionPage, messagesPage, methodPage, nextStepsPage, organisationPage, overviewPage,
-  priorityPages, profilePage, quadrantPage, recommendationPages, riskMapPage, roadmapPage, skillsPages, voicePage,
+  appendixPages, coverPage, dimensionPage, methodPage, nextStepsPage, overviewPage,
+  priorityPages, profilePage, quadrantPage, recommendationPages, riskMapPage, roadmapPage,
   type PdfInput,
 } from './pages';
 
@@ -24,16 +24,12 @@ export async function generateSkiPdf(input: PdfInput): Promise<Blob> {
 
   coverPage(kit, input);
   overviewPage(kit, input);
-  organisationPage(kit, input);
-  voicePage(kit, input);
   profilePage(kit, input);
   DIM_KEYS.forEach((d, i) => dimensionPage(kit, input, d, i));
   quadrantPage(kit, input);
   riskMapPage(kit, input);
-  messagesPage(kit, input);
   priorityPages(kit, input);
   recommendationPages(kit, input);
-  skillsPages(kit, input);
   roadmapPage(kit, input);
   nextStepsPage(kit, input);
   appendixPages(kit, input);
