@@ -392,6 +392,9 @@ export function TrainingsTab() {
             className="w-full pl-9 pr-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
         </div>
+        <div className="flex justify-end">
+          <Link to="/admin/tagging" className="text-sm font-medium text-blue-600 hover:underline">Tagga kurser utan kompetenser →</Link>
+        </div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <select className={select} value={get('status')} onChange={e => setParam('status', e.target.value)} aria-label="Status">
             <option value="">Alla statusar</option>

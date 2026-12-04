@@ -136,16 +136,19 @@ export interface UntaggedCourse {
   target_audience: string | null;
   learning_outcomes: string[];
   is_active: boolean;
+  provider_name?: string;
 }
 
-// Leverantörens kurser som saknar kompetenstaggar (utkast och publicerade).
-export async function fetchUntaggedCourses(providerId: string): Promise<UntaggedCourse[]> {
-  const { data, error } = await supabase
+// Kurser som saknar kompetenstaggar (utkast och publicerade). Med providerId: leverantörens egna. Utan: alla
+// leverantörers (kräver admin, RLS släpper bara igenom admin).
+export async function fetchUntaggedCourses(providerId?: string): Promise<UntaggedCourse[]> {
+  let q = supabase
     .from('trainings')
-    .select('id, title, description, target_audience, learning_outcomes, is_active, ssyk_skills')
-    .eq('provider_id', providerId)
+    .select('id, title, description, target_audience, learning_outcomes, is_active, ssyk_skills, providers(name)')
     .order('created_at', { ascending: false })
-    .limit(500);
+    .limit(providerId ? 500 : 1000);
+  if (providerId) q = q.eq('provider_id', providerId);
+  const { data, error } = await q;
   if (error) throw error;
   return (data ?? [])
     .filter((t: any) => normalizeCourseSkills(t.ssyk_skills).length === 0)
@@ -156,5 +159,6 @@ export async function fetchUntaggedCourses(providerId: string): Promise<Untagged
       target_audience: t.target_audience ?? null,
       learning_outcomes: Array.isArray(t.learning_outcomes) ? t.learning_outcomes : [],
       is_active: !!t.is_active,
+      provider_name: t.providers?.name ?? undefined,
     }));
 }

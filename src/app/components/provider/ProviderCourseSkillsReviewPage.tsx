@@ -11,7 +11,10 @@ import { CourseSkillsField } from './CourseSkillsField';
 // Genomgång av kurser som saknar kompetenstaggar. AI-förslag hämtas när en kurs öppnas, men inget sparas
 // förrän leverantören själv har valt taggar och tryckt Spara.
 
-function ReviewRow({ course, onSaved }: { course: UntaggedCourse; onSaved: (id: string) => void }) {
+// Delas med adminens genomgång (taggar å leverantörens vägnar): taggedBy och openPath styr vem som stämplas och vart länken går.
+export function ReviewRow({ course, onSaved, taggedBy = 'provider', openPath }: {
+  course: UntaggedCourse; onSaved: (id: string) => void; taggedBy?: 'provider' | 'admin'; openPath?: string;
+}) {
   const [open, setOpen] = useState(false);
   const [skills, setSkills] = useState<CourseSkillTag[]>([]);
   const [saving, setSaving] = useState(false);
@@ -19,7 +22,7 @@ function ReviewRow({ course, onSaved }: { course: UntaggedCourse; onSaved: (id: 
   async function save() {
     if (skills.length === 0) return;
     setSaving(true);
-    const { error } = await supabase.from('trainings').update({ ssyk_skills: stampConfirmed(skills, { by: 'provider', taxonomyVersion: await getTaxonomyVersion() }) }).eq('id', course.id);
+    const { error } = await supabase.from('trainings').update({ ssyk_skills: stampConfirmed(skills, { by: taggedBy, taxonomyVersion: await getTaxonomyVersion() }) }).eq('id', course.id);
     setSaving(false);
     if (error) {
       toast.error('Kunde inte spara', { description: error.message });
@@ -35,7 +38,7 @@ function ReviewRow({ course, onSaved }: { course: UntaggedCourse; onSaved: (id: 
         className="w-full flex items-center justify-between gap-4 p-4 text-left hover:bg-slate-50 transition-colors">
         <div className="min-w-0">
           <p className="font-semibold text-slate-900 truncate">{course.title}</p>
-          <p className="text-xs text-slate-500 mt-0.5">{course.is_active ? 'Publicerad' : 'Utkast'}</p>
+          <p className="text-xs text-slate-500 mt-0.5">{course.provider_name ? `${course.provider_name} · ` : ''}{course.is_active ? 'Publicerad' : 'Utkast'}</p>
         </div>
         <span className="flex items-center gap-2 text-sm text-blue-600 font-medium shrink-0">
           {open ? 'Stäng' : 'Granska'}
@@ -56,7 +59,7 @@ function ReviewRow({ course, onSaved }: { course: UntaggedCourse; onSaved: (id: 
             })}
           />
           <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100">
-            <Link to={`/provider/courses/${course.id}/edit`} className="text-sm text-slate-500 hover:text-slate-700">Öppna hela kursen</Link>
+            <Link to={openPath ?? `/provider/courses/${course.id}/edit`} className="text-sm text-slate-500 hover:text-slate-700">Öppna hela kursen</Link>
             <button type="button" onClick={save} disabled={saving || skills.length === 0}
               className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium disabled:opacity-50">
               {saving && <Loader2 className="w-4 h-4 animate-spin" />}
