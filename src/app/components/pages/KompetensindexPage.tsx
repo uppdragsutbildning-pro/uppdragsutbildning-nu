@@ -17,7 +17,7 @@ const STEPS = [
   { id: 'lf', label: 'KP' },
   { id: 'ok', label: 'OK' },
   { id: 'tr', label: 'SR' },
-  { id: 'insats', label: 'SI' },
+  { id: 'insats', label: 'Insats' },
   { id: 'larande', label: 'LI' },
 ];
 
@@ -733,7 +733,7 @@ export function KompetensindexPage() {
         {step === 5 && (
           <div className="space-y-5">
             <div className={`border-l-4 pl-4 ${SECTION_COLORS.insats}`}>
-              <h2 className="text-xl font-semibold text-slate-900">Strategisk insats</h2>
+              <h2 className="text-xl font-semibold text-slate-900">Insatsbehov</h2>
               <p className="text-slate-500 text-sm">Vilka insatser behöver ni prioritera</p>
             </div>
             <QuestionCard id="SI1" question="I vilken grad ser ni behov av rekrytering av ny kompetens?">

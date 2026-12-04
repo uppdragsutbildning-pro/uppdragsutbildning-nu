@@ -125,9 +125,13 @@ export function matchRecommendations(
         }
         const tagHits = (p.c.ssyk_skills ?? []).filter((s) => tagSet.has(s.id)).length;
         score += Math.min(tagHits, 2) * 3;
-        return { c: p.c, score };
+        // Kompetensmatchning: kursen måste täcka minst en kompetens ur köparens valda yrkesroller. En ren
+        // nyckelordsträff räcker inte (annars dyker t.ex. en vårdkurs upp för ett IT-bolag). Utan valda
+        // kompetenser (JobTech onåbart) finns inget att matcha mot och nyckelordsmatchningen gäller som förut.
+        const skillMatched = roleSkills.length === 0 || tagHits > 0 || coveredBy(p.c, roleSkills).length > 0;
+        return { c: p.c, score, skillMatched };
       })
-      .filter((x) => x.score >= THRESHOLD)
+      .filter((x) => x.skillMatched && x.score >= THRESHOLD)
       .sort((a, b) => b.score - a.score)
       .slice(0, perRec);
 

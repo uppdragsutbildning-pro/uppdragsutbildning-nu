@@ -36,6 +36,24 @@ export function bandFor(score: number): Band {
   return BANDS[score < 25 ? 0 : score < 50 ? 1 : score < 75 ? 2 : 3];
 }
 
+// Nivåord per dimension. OK och SR har omvänd skala (låg poäng = god förmåga), så »Lågt« ensamt kan läsas som
+// något dåligt. För dem skrivs lägsta nivån ut som »Lågt behov – styrka«.
+export function dimBandLabel(d: DimKey, score: number): string {
+  const b = bandFor(score);
+  return (d === 'OK' || d === 'TR') && b.index === 0 ? 'Lågt behov – styrka' : b.label;
+}
+
+// Lätt språkbearbetning av respondentens fritext utan AI: samma innehåll, bara skiftläge, skiljetecken och
+// vanliga förkortningar (»Ai« → »AI«). Används när AI-bearbetningen saknas (reservtext och äldre sparade rapporter).
+export function polishFreetext(raw: string | undefined | null): string {
+  let t = String(raw ?? '').replace(/\s+/g, ' ').trim();
+  if (!t) return '';
+  t = t.replace(/\b(ai|it|hr|gdpr)\b/gi, (m) => m.toUpperCase());
+  t = t.charAt(0).toUpperCase() + t.slice(1);
+  if (!/[.!?…]$/.test(t)) t += '.';
+  return t;
+}
+
 export const TOTAL_BAND_TEXT: string[] = [
   'Er verksamhet upplever lågt kompetenstryck. Det finns goda förutsättningar att arbeta proaktivt med kompetensutveckling.',
   'Er verksamhet upplever ett måttligt kompetenstryck. Det finns tydliga områden att stärka för att möta framtida behov.',
@@ -251,6 +269,8 @@ export interface Analysis {
   topAction: string;
   messages: { strength: Message; weakness: Message; risk: Message; opportunity: Message };
   voice: { drivers: string; friction: string; capabilities: string; wishes: string };
+  // Respondentens egna svar på AF4, KP5 och SR4, språkligt bearbetade men med samma innehåll. Saknas i äldre rapporter.
+  quotes?: { af4: string; pf5: string; tr4: string };
   recommendations: Recommendation[];
   roadmap: { period: string; title: string; text: string }[];
   focus: { profile: string; quadrant: string; messages: string; priority: string };
@@ -312,9 +332,9 @@ export function buildRuleAnalysis(result: CPIResult): Analysis {
 
   const none = 'Inget angavs i enkäten.';
   const voice = {
-    drivers: answers.af4?.trim() || none,
-    friction: answers.pf5?.trim() || none,
-    capabilities: answers.tr4?.trim() || none,
+    drivers: polishFreetext(answers.af4) || none,
+    friction: polishFreetext(answers.pf5) || none,
+    capabilities: polishFreetext(answers.tr4) || none,
     wishes:
       [answers.li1?.length ? `Insatstyp: ${answers.li1.join(', ')}.` : '', answers.li2?.length ? `Upplägg: ${answers.li2.join(', ')}.` : '']
         .filter(Boolean).join(' ') || none,
@@ -381,7 +401,9 @@ export function buildRuleAnalysis(result: CPIResult): Analysis {
     priority: 'Vilka insatser ger tillräcklig effekt för att motivera genomförandeinsatsen?',
   };
 
-  return { overallAssessment, topRisk, topAction, messages, voice, recommendations, roadmap, focus };
+  const quotes = { af4: polishFreetext(answers.af4), pf5: polishFreetext(answers.pf5), tr4: polishFreetext(answers.tr4) };
+
+  return { overallAssessment, topRisk, topAction, messages, voice, quotes, recommendations, roadmap, focus };
 }
 
 // Slår ihop AI-svaret med reservtexterna fält för fält. Allt som saknas eller har fel typ ersätts.
@@ -424,6 +446,11 @@ export function mergeAnalysis(rule: Analysis, ai: unknown): Analysis {
       friction: str(a.voice?.friction) ? a.voice.friction : rule.voice.friction,
       capabilities: str(a.voice?.capabilities) ? a.voice.capabilities : rule.voice.capabilities,
       wishes: str(a.voice?.wishes) ? a.voice.wishes : rule.voice.wishes,
+    },
+    quotes: {
+      af4: str(a.quotes?.af4) ? a.quotes.af4 : rule.quotes?.af4 ?? '',
+      pf5: str(a.quotes?.pf5) ? a.quotes.pf5 : rule.quotes?.pf5 ?? '',
+      tr4: str(a.quotes?.tr4) ? a.quotes.tr4 : rule.quotes?.tr4 ?? '',
     },
     recommendations: recs.length >= 2 ? recs : rule.recommendations,
     roadmap: road,

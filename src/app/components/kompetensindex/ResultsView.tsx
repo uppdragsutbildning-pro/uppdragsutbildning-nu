@@ -12,6 +12,7 @@ import { SaveReportPanel } from './report/SaveReportPanel';
 import { SkillCoverage } from './report/SkillCoverage';
 import { usePdfDownload } from './report/usePdfDownload';
 import { fetchDeepDive } from '../../../lib/skiDeepDive';
+import { PUBLIC_SITE_URL } from '../../../lib/siteUrl';
 import { loadCoursesForReport, matchRecommendations, type ReportCourse } from '../../../lib/reportCourseMatching';
 import { DimensionRadar, PressureQuadrant, PriorityMatrix, ScoreGauge } from './report/ReportCharts';
 import {
@@ -90,7 +91,7 @@ function AnswerSummaryDrawer({
       ],
     },
     {
-      label: 'Strategisk insats',
+      label: 'Insatsbehov (SI)',
       rows: [
         { q: 'SI1', a: `${answers.si1}/5` },
         { q: 'SI2', a: `${answers.si2}/5` },
@@ -261,7 +262,7 @@ export function ResultsView({ result, onReset, onEditStep, savedSnapshot, savedA
     result,
     analysis: await prepare(),
     courseMap,
-    origin: window.location.origin,
+    origin: PUBLIC_SITE_URL,
     via,
     showAdvisory,
     createdAt: savedAt ? new Date(savedAt) : new Date(),

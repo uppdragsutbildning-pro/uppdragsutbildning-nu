@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ArrowRight, CalendarCheck, FileText, GraduationCap } from 'lucide-react';
 import {
-  BANDS, DIMS, DIM_KEYS, SI_LABELS, bandFor, siToPct,
+  BANDS, DIMS, DIM_KEYS, dimBandLabel, SI_LABELS, bandFor, siToPct,
   type Analysis, type Finding, type Recommendation,
 } from '../../../../lib/kompetensindexReport';
 import { ADVISORY_BOOKING_URL, ADVISORY_LABEL } from '../../../../lib/advisory';
@@ -133,7 +133,7 @@ export function DimensionCards({ scores }: { scores: CPIResult['scores'] }) {
               <div className="text-right shrink-0">
                 <p className="text-3xl font-bold leading-none" style={{ color: b.color }}>{s}</p>
                 <span className="inline-block mt-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full border"
-                  style={{ color: b.color, backgroundColor: b.bg, borderColor: b.border }}>{b.label}</span>
+                  style={{ color: b.color, backgroundColor: b.bg, borderColor: b.border }}>{dimBandLabel(k, s)}</span>
               </div>
             </div>
             <ScaleBar score={s} compact />

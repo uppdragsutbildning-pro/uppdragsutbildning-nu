@@ -2,7 +2,7 @@
 // Innehållet kommer från rapportens ögonblicksbild (svar, poäng, AI-texter) och från regelbiblioteken.
 
 import {
-  BANDS, DIMS, DIM_KEYS, SI_LABELS, TOTAL_BAND_TEXT, ZONES, bandFor, computeFindings, recommendedStart,
+  BANDS, DIMS, DIM_KEYS, dimBandLabel, polishFreetext, SI_LABELS, TOTAL_BAND_TEXT, ZONES, bandFor, computeFindings, recommendedStart,
   selectInitiatives, siToPct, zoneFor, type Analysis, type DimKey, type Finding, type Initiative,
 } from '../kompetensindexReport';
 import { ADVISORY_BOOKING_URL, ADVISORY_LABEL } from '../advisory';
@@ -252,7 +252,7 @@ export function profilePage(k: Kit, inp: PdfInput) {
     k.chip(dimAbbr(d), x + 5, cy + 4, { bg: COLOR.accentDim, color: COLOR.accent, size: 7 });
     k.text(DIMS[d].label, x + 5, cy + 11, { size: 9.5, bold: true });
     k.text(String(scores[d]), x + w - 5, cy + 4, { size: 20, bold: true, color: bandColor(b), align: 'right' });
-    k.chip(b.label, x + w - 5 - 17, cy + 14, { bg: bandBg(b), color: bandColor(b), border: bandBorder(b), size: 6.5 });
+    k.chip(dimBandLabel(d, scores[d]), x + w - 5, cy + 14, { bg: bandBg(b), color: bandColor(b), border: bandBorder(b), size: 6.5, alignRight: true });
     k.scaleBar(x + 5, cy + 22, w - 10, scores[d], 2.2);
     k.text(DIMS[d].bandText[b.index], x + 5, cy + 27.5, { size: 7.8, color: COLOR.muted, w: w - 10, lineHeight: 1.28 });
   });
@@ -273,7 +273,7 @@ export function dimensionPage(k: Kit, inp: PdfInput, d: DimKey, index: number) {
     const topH = 40;
     k.card(X, y, CONTENT_W, topH, { r: 4 });
     k.text(String(scores[d]), X + 7, y + 6, { size: 30, bold: true, color: bandColor(b) });
-    k.chip(b.label, X + 7, y + 22, { bg: bandBg(b), color: bandColor(b), border: bandBorder(b), size: 7 });
+    k.chip(dimBandLabel(d, scores[d]), X + 7, y + 22, { bg: bandBg(b), color: bandColor(b), border: bandBorder(b), size: 7 });
     k.scaleBar(X + 44, y + 8, CONTENT_W - 44 - 8, scores[d], 2.4);
     k.text('0', X + 44, y + 13, { size: 6.5, color: COLOR.subtle });
     k.text('100', X + CONTENT_W - 8, y + 13, { size: 6.5, color: COLOR.subtle, align: 'right' });
@@ -311,11 +311,11 @@ export function dimensionPage(k: Kit, inp: PdfInput, d: DimKey, index: number) {
 
   const freeBlock = (y0: number): number => {
     if (!q.free) return y0;
-    const t = String(a[q.free.field] ?? '').trim();
+    const t = (inp.analysis.quotes as Record<string, string> | undefined)?.[q.free.field]?.trim() || polishFreetext(a[q.free.field]);
     const lines = k.wrap(t || 'Inget angavs i enkäten.', CONTENT_W - 14, 9);
     const h = k.textHeight(lines.length, 9) + 14;
     k.accentCard(X, y0, CONTENT_W, h, COLOR.accent);
-    k.text(`${q.free.id}  ER EGEN BESKRIVNING`, X + 6, y0 + 4, { size: 6.8, bold: true, color: COLOR.accent });
+    k.text(`${q.free.id}  ER EGEN BESKRIVNING (SPRÅKLIGT BEARBETAD)`, X + 6, y0 + 4, { size: 6.8, bold: true, color: COLOR.accent });
     k.text(t || 'Inget angavs i enkäten.', X + 6, y0 + 9.5, { size: 9, color: t ? COLOR.fg : COLOR.muted, w: CONTENT_W - 14 });
     return y0 + h + 5;
   };
@@ -896,7 +896,7 @@ export function appendixPages(k: Kit, inp: PdfInput) {
     }
     if (q.free) row(q.free.id, FREE_LABEL[q.free.id] ?? 'Fritext', String(a[q.free.field] ?? '').trim() || '-');
   }
-  section('Strategisk insats (SI)');
+  section('Insatsbehov (SI): vilka insatser ni ser behov av');
   SI_QUESTIONS.forEach((sq, i) => {
     const v = Number(a[sq.field]) || 0;
     row(sq.id, SI_LABELS[i], v ? `${v}/5  ${ANSWER_LABEL[v]}` : '-', v);

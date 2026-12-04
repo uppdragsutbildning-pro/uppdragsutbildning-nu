@@ -99,13 +99,27 @@ export class Kit {
     return this.doc.splitTextToSize(String(str ?? ''), w) as string[];
   }
 
+  // Minskar teckenstorleken tills det längsta ordet ryms på en rad, så att ord aldrig bryts mitt i
+  // (annars blir till exempel »Omställningskapacitet« »Omställningskapac / itet« i smala rutor). Minst 6 pt.
+  fitSize(str: string, w: number, size: number, bold = false): number {
+    this.doc.setFont('helvetica', bold ? 'bold' : 'normal');
+    let s = size;
+    const words = String(str ?? '').split(/\s+/).filter(Boolean);
+    while (s > 6) {
+      this.doc.setFontSize(s);
+      if (words.every((wd) => this.doc.getTextWidth(wd) <= w)) break;
+      s -= 0.25;
+    }
+    return s;
+  }
+
   textHeight(lines: number, size: number, lh = LH): number {
     return lines * size * PT * lh;
   }
 
   // Skriver text med övre kant i y. Returnerar höjden. Radbryts om w anges.
   text(str: string, x: number, y: number, o: TextOpts & { w?: number } = {}): number {
-    const size = o.size ?? 10;
+    const size = o.w ? this.fitSize(str, o.w, o.size ?? 10, o.bold) : (o.size ?? 10);
     const lh = o.lineHeight ?? LH;
     const lines = o.w ? this.wrap(str, o.w, size, o.bold) : [String(str ?? '')];
     this.doc.setFont('helvetica', o.bold ? 'bold' : 'normal');
@@ -139,12 +153,13 @@ export class Kit {
     this.doc.rect(x + 0.8, y, 0.8, h, 'F');
   }
 
-  chip(label: string, x: number, y: number, o: { bg: RGB; color: RGB; size?: number; border?: RGB }): number {
+  chip(label: string, x: number, y: number, o: { bg: RGB; color: RGB; size?: number; border?: RGB; alignRight?: boolean }): number {
     const size = o.size ?? 7.5;
     this.doc.setFont('helvetica', 'bold');
     this.doc.setFontSize(size);
     const tw = this.doc.getTextWidth(label);
     const w = tw + 5;
+    if (o.alignRight) x -= w;
     const h = size * PT + 3.2;
     this.fill(o.bg);
     if (o.border) { this.stroke(o.border); this.doc.setLineWidth(0.25); }
@@ -179,7 +194,13 @@ export class Kit {
   }
 
   // Ledningens fokusfråga, ankrad längst ner på sidan.
+  // En fokusfråga visas högst en gång per rapport: en fråga som redan ställts hoppas över.
+  private shownFocus = new Set<string>();
+
   focusQuestion(q: string) {
+    const key = q.trim().toLowerCase().replace(/\s+/g, ' ');
+    if (this.shownFocus.has(key)) return;
+    this.shownFocus.add(key);
     const w = CONTENT_W;
     const lines = this.wrap(q, w - 12, 11, true);
     const h = this.textHeight(lines.length, 11) + 14;
