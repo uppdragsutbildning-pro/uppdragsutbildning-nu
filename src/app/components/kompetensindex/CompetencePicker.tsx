@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { fetchGroupSuggestions, type GroupSuggestion } from '../../../lib/competenceSuggestions';
 import { useMarketplace } from '../../../lib/marketplaceContext';
 import { GENERIC, loadCoursesForReport, type ReportCourse } from '../../../lib/reportCourseMatching';
 import {
@@ -42,6 +43,17 @@ export function CompetencePicker({ roles, needs, onChange, freetext = '' }: Comp
   const [insights, setInsights] = useState<Map<string, GroupInsight>>(new Map());
   const [courses, setCourses] = useState<ReportCourse[]>([]);
   const { marketplace } = useMarketplace();
+  const [suggestions, setSuggestions] = useState<GroupSuggestion[]>([]);
+  const [suggestState, setSuggestState] = useState<'idle' | 'loading' | 'done' | 'failed'>('idle');
+  const roleKey = roles.map((r) => r.id).join(',');
+  // Nya roller eller ny text gör gamla förslag inaktuella.
+  useEffect(() => { setSuggestions([]); setSuggestState('idle'); }, [roleKey, freetext]);
+  const runSuggest = () => {
+    setSuggestState('loading');
+    fetchGroupSuggestions(roles, freetext)
+      .then((s) => { setSuggestions(s); setSuggestState('done'); })
+      .catch(() => setSuggestState('failed'));
+  };
   const terms = useMemo(() => searchTerms(freetext), [freetext]);
   const termKey = terms.join(',');
 
@@ -99,11 +111,30 @@ export function CompetencePicker({ roles, needs, onChange, freetext = '' }: Comp
         </p>
       </div>
       {!loaded && <p className="text-sm text-slate-500" aria-live="polite">Hämtar kompetensområden …</p>}
+      {loaded && freetext.trim().length >= 15 && (
+        <div className="rounded-lg bg-blue-50 p-3 text-sm text-slate-700" aria-live="polite">
+          {suggestState === 'done' ? (
+            suggestions.length > 0
+              ? 'Vi har markerat områden som passar dina svar. Inget är valt åt dig, granska och välj själv.'
+              : 'Dina svar pekade inte tydligt på något område. Välj själv nedan.'
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <span>Vill du ha förslag utifrån vad du skrev tidigare? Dina svar skickas till AI-tjänsten.</span>
+              <button type="button" onClick={runSuggest} disabled={suggestState === 'loading'}
+                className="min-h-[44px] px-4 rounded-full border border-blue-600 text-blue-700 font-medium hover:bg-blue-100 disabled:opacity-60">
+                {suggestState === 'loading' ? 'Hämtar förslag …' : suggestState === 'failed' ? 'Försök igen' : 'Föreslå områden'}
+              </button>
+              {suggestState === 'failed' && <span className="text-slate-500">Kunde inte hämta förslag just nu.</span>}
+            </div>
+          )}
+        </div>
+      )}
       {usable.map((role) => (
         <RoleNeeds
           key={role.id}
           role={role}
           groups={groups[role.ssyk4Id!]}
+          suggested={new Map(suggestions.filter((x) => x.roleId === role.id).map((x) => [x.groupId, x.reason]))}
           hits={(g) => insights.get(insightKey(role.ssyk4Id!, g))?.textHits ?? 0}
           courseCount={anyTagged ? (g) => courseCount(role.ssyk4Id!, g) : undefined}
           needs={needs.filter((n) => n.roleId === role.id)}
@@ -117,10 +148,11 @@ export function CompetencePicker({ roles, needs, onChange, freetext = '' }: Comp
 }
 
 function RoleNeeds({
-  role, groups, hits, courseCount, needs, expanded, onToggle, onChange,
+  role, groups, suggested, hits, courseCount, needs, expanded, onToggle, onChange,
 }: {
   role: OccupationName;
   groups: CompetenceGroup[];
+  suggested: Map<string, string>;
   hits: (groupId: string) => number;
   courseCount?: (groupId: string) => number;
   needs: CompetenceNeed[];
@@ -135,9 +167,9 @@ function RoleNeeds({
   const [loadingSkills, setLoadingSkills] = useState(false);
 
   const [showAll, setShowAll] = useState(false);
-  const scored = groups.map((g, i) => ({ g, i, h: hits(g.id), c: courseCount?.(g.id) ?? 0, broad: BROAD.test(g.label) }));
-  scored.sort((a, b) => (b.h - a.h) || (b.c - a.c) || (Number(a.broad) - Number(b.broad)) || (a.i - b.i));
-  const isRec = (x: (typeof scored)[number]) => !x.broad && (x.h > 0 || x.c > 0);
+  const scored = groups.map((g, i) => ({ g, i, s: suggested.has(g.id), h: hits(g.id), c: courseCount?.(g.id) ?? 0, broad: BROAD.test(g.label) }));
+  scored.sort((a, b) => (Number(b.s) - Number(a.s)) || (b.h - a.h) || (b.c - a.c) || (Number(a.broad) - Number(b.broad)) || (a.i - b.i));
+  const isRec = (x: (typeof scored)[number]) => x.s || (!x.broad && (x.h > 0 || x.c > 0));
   const hasRec = scored.some(isRec);
   // Valda områden visas alltid, även om de annars ligger i den hopfällda listan.
   const primary = scored.filter((x) => byGroup.has(x.g.id) || (hasRec ? isRec(x) : !x.broad));
@@ -188,6 +220,8 @@ function RoleNeeds({
         }`}
       >
         {g.label}
+        {x.s && <span className="ml-2 text-xs font-semibold text-blue-700">Föreslagen</span>}
+        {x.s && <span className="block text-xs text-slate-600 font-normal">{suggested.get(g.id)}</span>}
         {courseCount && (
           <span className="block text-xs text-slate-500">{x.c > 0 ? `${x.c} ${x.c === 1 ? 'kurs' : 'kurser'}` : 'ingen kurs än'}</span>
         )}
