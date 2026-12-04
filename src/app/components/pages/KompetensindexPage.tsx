@@ -9,7 +9,7 @@ import { QuestionCard } from '../kompetensindex/QuestionCard';
 import { FreetextAssist } from '../kompetensindex/FreetextAssist';
 import { ResultsView } from '../kompetensindex/ResultsView';
 import { supabase } from '../../../lib/supabaseClient';
-import { fetchOccupationDetails, type OccupationDetails, type OccupationName, type OccupationSkill } from '../../../lib/jobtechTaxonomy';
+import { fetchOccupationDetails, getTaxonomyVersion, type OccupationDetails, type OccupationField, type OccupationName, type OccupationSkill } from '../../../lib/jobtechTaxonomy';
 
 const STEPS = [
   { id: 'info', label: 'Info' },
@@ -43,6 +43,8 @@ interface Answers {
   tr1: number; tr2: number; tr3: number; tr4: string;
   si1: number; si2: number; si3: number; si4: number;
   li1: string[]; li2: string[]; li3: OccupationName[];
+  // Valda yrkesområden (JobTech occupation-field). Varje roll i li3 hör till ett av dem via fieldId. Saknas i äldre svar.
+  li3Fields?: OccupationField[];
 }
 
 const initialAnswers: Answers = {
@@ -52,7 +54,7 @@ const initialAnswers: Answers = {
   ok1: 0, ok2: 0, ok3: 0, ok4: 0,
   tr1: 0, tr2: 0, tr3: 0, tr4: '',
   si1: 0, si2: 0, si3: 0, si4: 0,
-  li1: [], li2: [], li3: [],
+  li1: [], li2: [], li3: [], li3Fields: [],
 };
 
 // Grov nivå (låg/måttlig/hög) på de skalfrågor som är besvarade, som sammanhang för formuleringshjälpen.
@@ -203,7 +205,11 @@ export function KompetensindexPage() {
     if (step === 3) return answers.ok1 > 0 && answers.ok2 > 0 && answers.ok3 > 0 && answers.ok4 > 0;
     if (step === 4) return answers.tr1 > 0 && answers.tr2 > 0 && answers.tr3 > 0 && answers.tr4.trim().length > 0;
     if (step === 5) return answers.si1 > 0 && answers.si2 > 0 && answers.si3 > 0 && answers.si4 > 0;
-    if (step === 6) return answers.li1.length > 0 && answers.li2.length > 0 && answers.li3.length > 0;
+    if (step === 6) {
+      const fields = answers.li3Fields ?? [];
+      return answers.li1.length > 0 && answers.li2.length > 0
+        && fields.length >= 1 && fields.every((f) => answers.li3.some((r) => r.fieldId === f.id));
+    }
     return false;
   };
 
@@ -235,6 +241,8 @@ export function KompetensindexPage() {
     }
 
     setLoadingStep(2);
+    // Taxonomiversionen svaren hör till (null om cachen ännu inte synkats).
+    const taxonomyVersion = await getTaxonomyVersion();
     try {
       const row = {
         contact_name: answers.contactName,
@@ -250,7 +258,11 @@ export function KompetensindexPage() {
         li_preferences: {
           insatstyp: answers.li1,
           upplägg: answers.li2,
+          // Yrkesområden och yrkesroller sparas som JobTech concept-id (+ SSYK-grupp per roll) tillsammans med
+          // taxonomiversionen, så att svar går att aggregera även när taxonomin uppdateras.
+          yrkesomraden: answers.li3Fields ?? [],
           yrkesroller: answers.li3,
+          taxonomy_version: taxonomyVersion,
         },
         created_at: new Date().toISOString(),
       };
@@ -775,8 +787,9 @@ export function KompetensindexPage() {
             </QuestionCard>
             <QuestionCard id="LI3" question="Vilka yrkesroller vill ni prioritera kompetensutveckling för?" meta="Kopplas mot SSYK 2012 och används för att grunda rapportens kompetensrekommendationer">
               <OccupationPicker
-                selected={answers.li3}
-                onChange={(v) => set('li3', v)}
+                fields={answers.li3Fields ?? []}
+                roles={answers.li3}
+                onChange={(fields, roles) => setAnswers((prev) => ({ ...prev, li3Fields: fields, li3: roles }))}
               />
             </QuestionCard>
           </div>

@@ -7,13 +7,15 @@
     "api/improve-freetext.ts": { "maxDuration": 30 },
     "api/suggest-course-skills.ts": { "maxDuration": 30 },
     "api/extract-course-from-pdf.ts": { "maxDuration": 60 },
-    "api/extract-course-from-url.ts": { "maxDuration": 60 }
+    "api/extract-course-from-url.ts": { "maxDuration": 60 },
+    "api/sync-taxonomy.ts": { "maxDuration": 60 }
   },
   "routes": [
     { "handle": "filesystem" },
     { "src": "/(.*)", "dest": "/index.html" }
   ],
   "crons": [
-    { "path": "/api/check-overdue-requests", "schedule": "0 6 * * *" }
+    { "path": "/api/check-overdue-requests", "schedule": "0 6 * * *" },
+    { "path": "/api/sync-taxonomy", "schedule": "0 4 * * 1" }
   ]
 }
