@@ -124,10 +124,15 @@ async function cachedOccupations(args: { p_ids?: string[]; p_field_id?: string; 
 
 const toName = (o: CachedOccupation): OccupationName => ({ id: o.id, label: o.label, ssyk4Id: o.ssyk4_id, ssyk4Label: o.ssyk4_label, fieldId: o.field_id });
 
-// Rollsök (steg 2) med JobTechs autocomplete. Träffarna kopplas mot cachen för att få SSYK-grupp och område,
-// och bara roller i det valda yrkesområdet visas. Svarar inte autocomplete-API:t söks cachen direkt.
+// Rollsök (steg 2). Söker först i den cachade taxonomin: den är en publicerad version, så varje träff har SSYK-grupp,
+// yrkesområde och kompetenser. JobTechs autocomplete kan returnera begrepp som ännu inte publicerats i någon
+// version, och de går inte att koppla till kompetensgrupper. API:t används därför bara om cachen är tom (ej synkad).
 export async function searchOccupationNames(fieldId: string, query: string): Promise<OccupationName[]> {
   if (!query.trim()) return [];
+  const cached = await cachedOccupations({ p_field_id: fieldId, p_query: query.trim(), p_limit: 10 });
+  if (cached.length > 0) return cached.map(toName);
+  if ((await getTaxonomyVersion()) !== null) return []; // cachen finns men har ingen träff i området
+
   try {
     const qs = new URLSearchParams({
       'query-string': query,
@@ -139,17 +144,9 @@ export async function searchOccupationNames(fieldId: string, query: string): Pro
     const res = await fetch(`${API_BASE}/suggesters/autocomplete?${qs}`);
     if (!res.ok) throw new Error(`JobTech Taxonomy API error: ${res.status}`);
     const concepts: Concept[] = await res.json();
-    const hits = concepts.map((c) => ({ id: c['taxonomy/id'], label: c['taxonomy/preferred-label'] }));
-    if (hits.length === 0) return [];
-
-    const enriched = new Map((await cachedOccupations({ p_ids: hits.map((h) => h.id) })).map((o) => [o.id, o]));
-    // Cachen känner till roller men inte just den här träffen, eller träffen ligger i ett annat område: släng den.
-    // Känner cachen inte alls till träffen (ännu osynkad) behålls den utan SSYK-grupp.
-    return hits
-      .filter((h) => !enriched.has(h.id) || enriched.get(h.id)!.field_id === fieldId)
-      .map((h) => (enriched.has(h.id) ? toName(enriched.get(h.id)!) : { ...h, fieldId }));
+    return concepts.map((c) => ({ id: c['taxonomy/id'], label: c['taxonomy/preferred-label'], fieldId }));
   } catch {
-    return (await cachedOccupations({ p_field_id: fieldId, p_query: query, p_limit: 10 })).map(toName);
+    return [];
   }
 }
 
@@ -187,4 +184,67 @@ async function fetchOneOccupationDetails(id: string): Promise<OccupationDetails>
 
 export async function fetchOccupationDetails(ids: string[]): Promise<OccupationDetails[]> {
   return Promise.all(ids.map((id) => fetchOneOccupationDetails(id)));
+}
+
+// ── LI3 steg 3: kompetensgrupper per yrkesroll ──────────────────────────
+// Ett behov är en kompetensgrupp (JobTech skill-headline) kopplad till en roll, och kan fördjupas till
+// enskilda kompetenser (skill). Alla val sparas med concept-id.
+
+export interface CompetenceGroup { id: string; label: string; skillCount: number }
+export interface GroupSkill { id: string; label: string }
+
+export interface CompetenceNeed {
+  roleId: string;
+  ssyk4Id: string;
+  groupId: string;
+  groupLabel: string;
+  // Tom/saknas = hela gruppen. Annars bara de valda kompetenserna.
+  skills?: GroupSkill[];
+}
+
+export const MAX_NEEDS_PER_ROLE = 3;
+
+// Kompetensgrupper för en uppsättning SSYK-grupper (ur cachen). Tomt svar = cachen saknar data, steget kan hoppas över.
+export async function fetchRoleCompetenceGroups(ssyk4Ids: string[]): Promise<Record<string, CompetenceGroup[]>> {
+  const out: Record<string, CompetenceGroup[]> = {};
+  if (ssyk4Ids.length === 0) return out;
+  try {
+    const { data, error } = await supabase.rpc('taxonomy_role_competence_groups', { p_ssyk4_ids: ssyk4Ids });
+    if (error || !Array.isArray(data)) return out;
+    for (const r of data as { ssyk4_id: string; group_id: string; group_label: string; skill_count: number }[]) {
+      (out[r.ssyk4_id] ??= []).push({ id: r.group_id, label: r.group_label, skillCount: r.skill_count });
+    }
+  } catch {
+    // tomt svar nedan
+  }
+  return out;
+}
+
+export async function fetchGroupSkills(ssyk4Id: string, groupId: string): Promise<GroupSkill[]> {
+  try {
+    const { data, error } = await supabase.rpc('taxonomy_group_skills', { p_ssyk4_id: ssyk4Id, p_group_id: groupId });
+    if (error || !Array.isArray(data)) return [];
+    return data as GroupSkill[];
+  } catch {
+    return [];
+  }
+}
+
+// Alla kompetens-id:n som behoven täcker. Behov med valda enskilda kompetenser ger bara dem, övriga hela gruppen.
+export async function resolveNeedSkillIds(needs: CompetenceNeed[]): Promise<string[]> {
+  const ids = new Set<string>();
+  const wholeGroups: { ssyk4Id: string; groupId: string }[] = [];
+  for (const n of needs) {
+    if (n.skills && n.skills.length > 0) n.skills.forEach((s) => ids.add(s.id));
+    else wholeGroups.push({ ssyk4Id: n.ssyk4Id, groupId: n.groupId });
+  }
+  if (wholeGroups.length > 0) {
+    try {
+      const { data, error } = await supabase.rpc('taxonomy_group_skill_ids', { p_pairs: wholeGroups });
+      if (!error && Array.isArray(data)) (data as { skill_id: string }[]).forEach((r) => ids.add(r.skill_id));
+    } catch {
+      // behoven utan upplösning ger inga id:n, matchningen faller då tillbaka på rollens kompetenser
+    }
+  }
+  return [...ids];
 }

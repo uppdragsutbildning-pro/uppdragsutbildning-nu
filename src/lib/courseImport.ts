@@ -193,7 +193,7 @@ export function toTrainingInsertPayload(row: ParsedCourseRow, providerId: string
     instructor_name: row.instructorName || null,
     instructor_title: row.instructorTitle || null,
     instructor_bio: row.instructorBio || null,
-    ssyk_skills: stampConfirmed(row.skills ?? []),
+    ssyk_skills: stampConfirmed(row.skills ?? [], { by: 'provider' }),
     is_active: false,
   };
 }

@@ -14,6 +14,7 @@ import { usePdfDownload } from './report/usePdfDownload';
 import { fetchDeepDive } from '../../../lib/skiDeepDive';
 import { ShortReport } from './report/ShortReport';
 import { PUBLIC_SITE_URL } from '../../../lib/siteUrl';
+import { resolveNeedSkillIds } from '../../../lib/jobtechTaxonomy';
 import { loadCoursesForReport, matchRecommendations, type ReportCourse } from '../../../lib/reportCourseMatching';
 import { DimensionRadar, PressureQuadrant, PriorityMatrix, ScoreGauge } from './report/ReportCharts';
 import {
@@ -235,9 +236,26 @@ export function ResultsView({ result, onReset, onEditStep, savedSnapshot, savedA
   const initiatives = useMemo(() => selectInitiatives(result), [result]);
   const startHere = recommendedStart(initiatives);
 
+  // Valda kompetensbehov (LI3 steg 3) löses upp till kompetens-id:n. Finns de matchas kurser strikt på id.
+  const needs = answers.li3Needs ?? [];
+  const [needSkillIds, setNeedSkillIds] = useState<string[]>([]);
+  useEffect(() => {
+    let active = true;
+    if (needs.length === 0) { setNeedSkillIds([]); return; }
+    resolveNeedSkillIds(needs).then((ids) => active && setNeedSkillIds(ids));
+    return () => { active = false; };
+  }, [JSON.stringify(needs.map((n) => [n.groupId, n.skills?.map((s) => s.id)]))]);
+  const strictMatch = needSkillIds.length > 0;
+
   const courseMap = useMemo(
-    () => matchRecommendations(analysis.recommendations.map(withRecTerms), courses, ssykSkills.map((s) => ({ id: s.id, title: s.title }))),
-    [analysis.recommendations, courses, ssykSkills]
+    () => matchRecommendations(
+      analysis.recommendations.map(withRecTerms),
+      courses,
+      strictMatch ? needSkillIds.map((id) => ({ id, title: '' })) : ssykSkills.map((s) => ({ id: s.id, title: s.title })),
+      2,
+      strictMatch,
+    ),
+    [analysis.recommendations, courses, ssykSkills, needSkillIds, strictMatch]
   );
 
   const hasSkills = ssykSkills.length > 0 || occupations.length > 0;

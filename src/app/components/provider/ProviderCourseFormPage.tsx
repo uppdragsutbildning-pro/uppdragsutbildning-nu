@@ -13,6 +13,7 @@ import { Switch } from '../ui/switch';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
 import { CourseSkillsField } from './CourseSkillsField';
 import { normalizeCourseSkills, stampConfirmed, type CourseSkillTag } from '../../../lib/courseSkills';
+import { getTaxonomyVersion } from '../../../lib/jobtechTaxonomy';
 
 interface CurriculumModule {
   title: string;
@@ -207,7 +208,7 @@ export function ProviderCourseFormPage() {
         is_popular: formData.isPopular,
         featured: formData.featured,
         learning_outcomes: formData.learningOutcomes.filter(o => o.trim()),
-        ssyk_skills: stampConfirmed(formData.skills),
+        ssyk_skills: stampConfirmed(formData.skills, { by: isAdminMode ? 'admin' : 'provider', taxonomyVersion: await getTaxonomyVersion() }),
         instructor_name: formData.instructorName || null,
         instructor_title: formData.instructorTitle || null,
         instructor_bio: formData.instructorBio || null,

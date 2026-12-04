@@ -94,7 +94,10 @@ export function matchRecommendations(
   recs: Recommendation[],
   courses: ReportCourse[],
   roleSkills: RoleSkill[],
-  perRec = 2
+  perRec = 2,
+  // Strikt läge (köparen har valt kompetensbehov i LI3 steg 3): en kurs visas bara om minst en av dess taggar är
+  // samma kompetens-id som ett valt behov. Ingen ordmatchning, ingen ren nyckelordsträff.
+  strict = false
 ): Map<number, MatchedCourse[]> {
   const result = new Map<number, MatchedCourse[]>();
   const used = new Set<string>();
@@ -128,7 +131,9 @@ export function matchRecommendations(
         // Kompetensmatchning: kursen måste täcka minst en kompetens ur köparens valda yrkesroller. En ren
         // nyckelordsträff räcker inte (annars dyker t.ex. en vårdkurs upp för ett IT-bolag). Utan valda
         // kompetenser (JobTech onåbart) finns inget att matcha mot och nyckelordsmatchningen gäller som förut.
-        const skillMatched = roleSkills.length === 0 || tagHits > 0 || coveredBy(p.c, roleSkills).length > 0;
+        const skillMatched = strict
+          ? tagHits > 0
+          : roleSkills.length === 0 || tagHits > 0 || coveredBy(p.c, roleSkills).length > 0;
         return { c: p.c, score, skillMatched };
       })
       .filter((x) => x.skillMatched && x.score >= THRESHOLD)
@@ -137,7 +142,7 @@ export function matchRecommendations(
 
     if (scored.length > 0) {
       scored.forEach((x) => used.add(x.c.id));
-      result.set(i, scored.map((x) => ({ ...x.c, matchedTags: pickMatchedTags(x.c, terms, tagSet), coveredSkills: coveredBy(x.c, roleSkills) })));
+      result.set(i, scored.map((x) => ({ ...x.c, matchedTags: pickMatchedTags(x.c, terms, tagSet), coveredSkills: strict ? roleSkills.filter((r) => (x.c.ssyk_skills ?? []).some((t) => t.id === r.id)) : coveredBy(x.c, roleSkills) })));
     }
   });
 

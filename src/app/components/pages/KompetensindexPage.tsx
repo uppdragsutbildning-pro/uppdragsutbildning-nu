@@ -5,11 +5,12 @@ import { searchSni, type SniEntry } from '../../data/sniData';
 import { ScaleButtons } from '../kompetensindex/ScaleButtons';
 import { MultiSelectChips } from '../kompetensindex/MultiSelectChips';
 import { OccupationPicker } from '../kompetensindex/OccupationPicker';
+import { CompetencePicker } from '../kompetensindex/CompetencePicker';
 import { QuestionCard } from '../kompetensindex/QuestionCard';
 import { FreetextAssist } from '../kompetensindex/FreetextAssist';
 import { ResultsView } from '../kompetensindex/ResultsView';
 import { supabase } from '../../../lib/supabaseClient';
-import { fetchOccupationDetails, getTaxonomyVersion, type OccupationDetails, type OccupationField, type OccupationName, type OccupationSkill } from '../../../lib/jobtechTaxonomy';
+import { fetchOccupationDetails, getTaxonomyVersion, type CompetenceNeed, type OccupationDetails, type OccupationField, type OccupationName, type OccupationSkill } from '../../../lib/jobtechTaxonomy';
 
 const STEPS = [
   { id: 'info', label: 'Info' },
@@ -45,6 +46,8 @@ interface Answers {
   li1: string[]; li2: string[]; li3: OccupationName[];
   // Valda yrkesområden (JobTech occupation-field). Varje roll i li3 hör till ett av dem via fieldId. Saknas i äldre svar.
   li3Fields?: OccupationField[];
+  // Valda kompetensbehov per roll (LI3 steg 3, valfritt). Max tre grupper per roll.
+  li3Needs?: CompetenceNeed[];
 }
 
 const initialAnswers: Answers = {
@@ -262,6 +265,7 @@ export function KompetensindexPage() {
           // taxonomiversionen, så att svar går att aggregera även när taxonomin uppdateras.
           yrkesomraden: answers.li3Fields ?? [],
           yrkesroller: answers.li3,
+          kompetenser: answers.li3Needs ?? [],
           taxonomy_version: taxonomyVersion,
         },
         created_at: new Date().toISOString(),
@@ -789,7 +793,18 @@ export function KompetensindexPage() {
               <OccupationPicker
                 fields={answers.li3Fields ?? []}
                 roles={answers.li3}
-                onChange={(fields, roles) => setAnswers((prev) => ({ ...prev, li3Fields: fields, li3: roles }))}
+                onChange={(fields, roles) => setAnswers((prev) => ({
+                  ...prev,
+                  li3Fields: fields,
+                  li3: roles,
+                  // Tas en roll bort försvinner dess kompetensbehov också.
+                  li3Needs: (prev.li3Needs ?? []).filter((n) => roles.some((r) => r.id === n.roleId)),
+                }))}
+              />
+              <CompetencePicker
+                roles={answers.li3}
+                needs={answers.li3Needs ?? []}
+                onChange={(needs) => setAnswers((prev) => ({ ...prev, li3Needs: needs }))}
               />
             </QuestionCard>
           </div>

@@ -14,6 +14,10 @@ export interface CourseSkillTag {
   source: SkillSource;
   // Hur taggen kom till: föreslagen av AI eller vald manuellt. Båda bekräftas alltid av en person innan de sparas.
   origin?: 'ai' | 'manual';
+  // Vem som satte taggen: leverantören själv eller CTC Nordic (admin, å leverantörens vägnar).
+  tagged_by?: 'provider' | 'admin';
+  // Taxonomiversionen taggen sattes mot, så att den går att följa när JobTech uppdaterar sina begrepp.
+  taxonomy_version?: number;
   // När en person bekräftade taggen (ISO-tid). Äldre taggar saknar fältet och räknas som bekräftade.
   confirmed_at?: string;
 }
@@ -42,6 +46,8 @@ export function normalizeCourseSkills(raw: unknown): CourseSkillTag[] {
         source: r.source === 'esco' ? 'esco' : 'ssyk',
         ...(r.origin === 'ai' || r.origin === 'manual' ? { origin: r.origin } : {}),
         ...(typeof r.confirmed_at === 'string' ? { confirmed_at: r.confirmed_at } : {}),
+        ...(r.tagged_by === 'provider' || r.tagged_by === 'admin' ? { tagged_by: r.tagged_by } : {}),
+        ...(typeof r.taxonomy_version === 'number' ? { taxonomy_version: r.taxonomy_version } : {}),
       });
     }
   }
@@ -77,9 +83,18 @@ export interface SkillSuggestInput {
 // Ber servern föreslå taggar utifrån kursens text. Förslagen är riktiga begrepp ur taxonomin
 // (servern slår upp dem), och sparas aldrig här: leverantören väljer vilka som läggs till.
 // Stämplar bekräftelsetid på taggar som saknar den. Anropas när en person sparar kursen.
-export function stampConfirmed(tags: CourseSkillTag[]): CourseSkillTag[] {
+// by/version stämplas bara på nya taggar; redan bekräftade behåller sina värden.
+export function stampConfirmed(tags: CourseSkillTag[], opts?: { by?: 'provider' | 'admin'; taxonomyVersion?: number | null }): CourseSkillTag[] {
   const now = new Date().toISOString();
-  return tags.map((t) => (t.confirmed_at ? t : { ...t, confirmed_at: now }));
+  return tags.map((t) => {
+    if (t.confirmed_at) return t;
+    return {
+      ...t,
+      confirmed_at: now,
+      ...(opts?.by ? { tagged_by: opts.by } : {}),
+      ...(typeof opts?.taxonomyVersion === 'number' ? { taxonomy_version: opts.taxonomyVersion } : {}),
+    };
+  });
 }
 
 export function normalizeSuggestions(raw: unknown): CourseSkillSuggestion[] {
