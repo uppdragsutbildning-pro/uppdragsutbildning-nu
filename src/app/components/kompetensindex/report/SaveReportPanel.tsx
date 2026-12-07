@@ -26,6 +26,8 @@ interface Props {
   prepare: () => Promise<Analysis>;
   // Fördjupningen är låst: ingen PDF-nedladdning (den innehåller fördjupningen). Sparandet fungerar som vanligt.
   deepLocked?: boolean;
+  // Vilken PDF knappen ger: 'kortrapport' eller 'fördjupning' (följer den flik som visas).
+  pdfLabel?: string;
 }
 
 const inputClass =
@@ -43,7 +45,7 @@ function PdfButton({ onClick, busy, label }: { onClick: () => void; busy: boolea
 const primary =
   'inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-60 text-white text-sm font-semibold rounded-[10px] transition-colors';
 
-export function SaveReportPanel({ result, analysis, analysisReady, pdf, prepare, deepLocked = false }: Props) {
+export function SaveReportPanel({ result, analysis, analysisReady, pdf, prepare, deepLocked = false, pdfLabel = 'fördjupning' }: Props) {
   const { user, profile } = useAuth();
   const { marketplace } = useMarketplace();
   const clientReportId = useMemo(() => crypto.randomUUID(), []);
@@ -53,6 +55,9 @@ export function SaveReportPanel({ result, analysis, analysisReady, pdf, prepare,
   const [loginOpen, setLoginOpen] = useState(false);
   const [intent, setIntent] = useState<'save' | 'pdf'>('save');
 
+  // Kortrapporten har egen gratisknapp i rapporten. Här finns fördjupningen (PDF), som kräver konto.
+  const showPdf = !deepLocked;
+  const dl = `Ladda ner ${pdfLabel} (PDF)`;
   const via = marketplace?.slug ? `&via=${encodeURIComponent(marketplace.slug)}` : '';
   const isStaff = !!profile; // leverantörer och admin har inte Mitt konto
 
@@ -107,14 +112,14 @@ export function SaveReportPanel({ result, analysis, analysisReady, pdf, prepare,
   }
 
   return (
-    <div className="rounded-[14px] border border-[var(--border)] bg-[var(--bg-raised)] p-5 sm:p-6">
+    <div id="spara-rapport" className="rounded-[14px] border border-[var(--border)] bg-[var(--bg-raised)] p-5 sm:p-6 scroll-mt-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-xl">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--accent)] mb-1">{deepLocked ? 'Spara' : 'Spara och ladda ner'}</p>
-          <h3 className="font-bold text-[var(--fg)] leading-snug">{deepLocked ? 'Spara rapporten på ditt konto' : 'Spara rapporten och ladda ner den som PDF'}</h3>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--accent)] mb-1">{showPdf ? 'Spara och ladda ner' : 'Spara'}</p>
+          <h3 className="font-bold text-[var(--fg)] leading-snug">{!showPdf ? 'Spara rapporten på ditt konto' : `Spara rapporten och ladda ner ${pdfLabel} som PDF`}</h3>
           <p className="mt-1.5 text-sm text-[var(--fg-muted)] leading-relaxed">
-            <strong className="text-[var(--fg)]">{deepLocked ? 'Du behöver logga in för att spara rapporten.' : 'Du behöver logga in för att spara rapporten och ladda ner PDF:en.'}</strong>{' '}
-            Det går utan lösenord: vi skickar en engångskod till din e-post. Sparade rapporter hittar du sedan under Mitt konto.
+            <strong className="text-[var(--fg)]">{!showPdf ? 'Du behöver logga in för att spara rapporten.' : 'Du behöver logga in för att spara rapporten och ladda ner PDF:en.'}</strong>{' '}
+            Det går utan lösenord: vi skickar en engångskod till din e-post. Sparade rapporter hittar du sedan under Mitt konto. Fördjupningen som PDF kräver konto och blir en betald funktion.
           </p>
         </div>
         {savedId && (
@@ -129,12 +134,12 @@ export function SaveReportPanel({ result, analysis, analysisReady, pdf, prepare,
           <span className="inline-flex items-center gap-1.5 text-sm font-medium text-[#15803D]">
             <CheckCircle2 className="w-4 h-4" aria-hidden="true" />Sparad i Mitt konto
           </span>
-          {!deepLocked && <PdfButton onClick={user ? pdf.download : openPdfLogin} busy={pdf.busy} label={user ? "Ladda ner PDF" : "Logga in och ladda ner PDF"} />}
+          {showPdf && <PdfButton onClick={user ? pdf.download : openPdfLogin} busy={pdf.busy} label={user ? dl : `Logga in och ladda ner ${pdfLabel}`} />}
         </div>
       ) : isStaff ? (
         <p className="mt-4 text-sm text-[var(--fg-muted)]">
           Du är inloggad som {profile?.role === 'admin' ? 'administratör' : 'leverantör'}. Rapporter sparas på ett köparkonto: logga ut och logga in som köpare för att spara.
-          {!deepLocked && <span className="block mt-3"><PdfButton onClick={pdf.download} busy={pdf.busy} label="Ladda ner PDF" /></span>}
+          {showPdf && <span className="block mt-3"><PdfButton onClick={pdf.download} busy={pdf.busy} label={dl} /></span>}
         </p>
       ) : (
         <div className="mt-4 space-y-3">
@@ -154,7 +159,7 @@ export function SaveReportPanel({ result, analysis, analysisReady, pdf, prepare,
                 <LogIn className="w-4 h-4" aria-hidden="true" />Logga in för att spara
               </button>
             )}
-            {!deepLocked && <PdfButton onClick={user ? pdf.download : openPdfLogin} busy={pdf.busy} label={user ? "Ladda ner PDF" : "Logga in och ladda ner PDF"} />}
+            {showPdf && <PdfButton onClick={user ? pdf.download : openPdfLogin} busy={pdf.busy} label={user ? dl : `Logga in och ladda ner ${pdfLabel}`} />}
             {!analysisReady && <span className="text-xs text-[var(--fg-subtle)]">Väntar på att analysen blir klar…</span>}
           </div>
         </div>

@@ -232,10 +232,10 @@ export function ShortReport({ result, analysis, courseMap, aiLoading, coursesLoa
         <div className="mt-6 rounded-[14px] bg-[var(--accent-dim)] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <p className="font-semibold text-[var(--fg)]">Vill ni gå djupare?</p>
-            <p className="text-sm text-[var(--fg-muted)]">Fördjupningsrapporten går igenom varje dimension, risker och möjligheter, prioritering och kompetenser per roll.</p>
+            <p className="text-sm text-[var(--fg-muted)]">Fördjupningsrapporten (PDF) går igenom varje dimension, risker och möjligheter, prioritering och kompetenser per roll. Den kräver konto och blir en betald funktion.</p>
           </div>
           <button onClick={onOpenDeep} className={btn(true)}>
-            Öppna fördjupningen<ArrowRight className="w-4 h-4" aria-hidden="true" />
+            Hämta fördjupningen (PDF)<ArrowRight className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 

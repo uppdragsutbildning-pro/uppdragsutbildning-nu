@@ -170,8 +170,7 @@ export function ResultsView({ result, onReset, onEditStep, savedSnapshot, savedA
   const { marketplace, loading: marketplaceLoading } = useMarketplace();
   const { scores, siScores, ssykSkills, occupations, answers } = result;
   const [showDrawer, setShowDrawer] = useState(false);
-  // Kortrapporten (3 sidor, gratis) visas först; fördjupningen är den fullständiga rapporten.
-  const [view, setView] = useState<'short' | 'deep'>('short');
+  // Webben visar bara kortrapporten (3 sidor, gratis). Fördjupningen finns bara som PDF och kräver konto (betalning kommer).
 
   const ruleAnalysis = useMemo(() => buildRuleAnalysis(result), [result]);
   const [analysis, setAnalysis] = useState<Analysis>(savedSnapshot?.analysis ?? ruleAnalysis);
@@ -325,9 +324,15 @@ export function ResultsView({ result, onReset, onEditStep, savedSnapshot, savedA
               <Pencil className="w-3.5 h-3.5" aria-hidden="true" />{readOnly ? 'Visa svar' : 'Ändra svar'}
             </button>
             {readOnly && (
-              <button onClick={pdf.download} disabled={pdf.busy}
+              <button onClick={shortPdf.download} disabled={shortPdf.busy}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-60 text-white text-sm font-semibold transition-colors">
-                <Download className="w-3.5 h-3.5" aria-hidden="true" />{pdf.busy ? 'Skapar PDF…' : 'Ladda ner PDF'}
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />{shortPdf.busy ? 'Skapar PDF…' : 'Ladda ner kortrapport (PDF)'}
+              </button>
+            )}
+            {readOnly && deepAccess && (
+              <button onClick={pdf.download} disabled={pdf.busy}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] border border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent-dim)] disabled:opacity-60 text-sm font-semibold transition-colors">
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />{pdf.busy ? 'Skapar PDF…' : 'Ladda ner fördjupning (PDF)'}
               </button>
             )}
           </div>
@@ -335,179 +340,14 @@ export function ResultsView({ result, onReset, onEditStep, savedSnapshot, savedA
 
         {!readOnly && <SaveReportPanel result={result} analysis={analysis} analysisReady={!aiLoading} pdf={pdf} prepare={prepare} deepLocked={!deepAccess} />}
 
-        <div role="tablist" aria-label="Rapportvy" className="inline-flex p-1 rounded-[12px] bg-[var(--chip-bg)] -mt-6">
-          {([['short', 'Kortrapport'], ['deep', 'Fördjupning']] as const).map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={view === id} onClick={() => setView(id)}
-              className={`min-h-[44px] px-5 rounded-[9px] text-sm font-semibold transition-colors ${view === id ? 'bg-[var(--bg-raised)] text-[var(--fg)] shadow-sm' : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'}`}>
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {view === 'short' && (
+        {(
           <ShortReport result={result} analysis={analysis} courseMap={courseMap} aiLoading={aiLoading} coursesLoading={coursesLoading}
-            via={via} showAdvisory={showAdvisory} pdf={shortPdf} onOpenDeep={() => { setView('deep'); window.scrollTo({ top: 0 }); }} />
+            via={via} showAdvisory={showAdvisory} pdf={shortPdf} onOpenDeep={() => document.getElementById('spara-rapport')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
         )}
 
-        {view === 'deep' && !deepAccess && <DeepLock via={via} />}
-
-        {view === 'deep' && deepAccess && (<>
-
-        {/* 1. Sammanfattning */}
-        <Section eyebrow="01 / Sammanfattning" title="Ledningsöversikt" intro="Det viktigaste på en skärm: var ni står, vad som är starkast och vad som behöver prioriteras.">
-          <div className="grid md:grid-cols-[320px_1fr] gap-4 items-stretch">
-            <Card className="flex flex-col items-center justify-center text-center">
-              <ScoreGauge score={scores.total} />
-              <span className="inline-block px-3.5 py-1 rounded-full text-sm font-semibold border mt-1"
-                style={{ color: total.color, backgroundColor: total.bg, borderColor: total.border }}>
-                {total.label} kompetenstryck
-              </span>
-              <p className="text-sm text-[var(--fg-muted)] leading-relaxed mt-3">{TOTAL_BAND_TEXT[total.index]}</p>
-            </Card>
-            <div className="space-y-4">
-              <KeyFacts items={[
-                { label: 'Index', value: `${scores.total}/100`, color: total.color },
-                { label: 'Nivå', value: total.label, color: total.color },
-                { label: 'Starkast', value: DIMS[strongest].label },
-                { label: 'Prioritet', value: DIMS[weakest].label },
-              ]} />
-              <Card>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--accent)] mb-2">Övergripande bedömning</p>
-                {aiLoading ? <SkeletonLines /> : <p className="text-[15px] text-[var(--fg)] leading-relaxed">{analysis.overallAssessment}</p>}
-                {!aiLoading && (
-                  <div className="grid sm:grid-cols-2 gap-3 mt-4">
-                    <div className="rounded-[10px] bg-[#FEF2F2] px-4 py-3">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-[#B91C1C] mb-1">Viktigaste risk</p>
-                      <p className="text-sm text-[var(--fg)] leading-snug">{analysis.topRisk}</p>
-                    </div>
-                    <div className="rounded-[10px] bg-[var(--accent-dim)] px-4 py-3">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--accent)] mb-1">Högst prioriterade åtgärd</p>
-                      <p className="text-sm text-[var(--fg)] leading-snug">{analysis.topAction}</p>
-                    </div>
-                  </div>
-                )}
-                {aiFailed && (
-                  <button onClick={runAnalysis} className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--accent)] hover:underline">
-                    <RefreshCw className="w-3 h-3" aria-hidden="true" />Texten är en standardanalys. Försök hämta AI-analysen igen
-                  </button>
-                )}
-              </Card>
-            </div>
-          </div>
-          <FindingsList strengths={strengths} risks={risks} />
-          <ScaleLegend />
-        </Section>
-
-        {/* 2. Profil */}
-        <Section eyebrow="02 / Profil" title="Era fyra dimensioner" intro="Varje dimension visas på skalan 0–100. Markören visar var ni ligger.">
-          <Card className="!py-4"><DimensionRadar scores={scores} /></Card>
-          <DimensionCards scores={scores} />
-          <FocusQuestion>{analysis.focus.profile}</FocusQuestion>
-        </Section>
-
-        {/* 3. Tryck mot kapacitet */}
-        <Section eyebrow="03 / Förändringstryck" title="Tryck mot omställningskapacitet"
-          intro="Visar var genomförandeovisshet uppstår: hur snabbt arbetet förändras (AF) mot hur begränsad organisationens förmåga att ställa om är (OK).">
-          <Card>
-            <PressureQuadrant AF={scores.AF} OK={scores.OK} zone={zone} />
-            <div className="mt-4 rounded-[12px] px-4 py-3.5 border" style={{ borderColor: zone.color + '55', backgroundColor: zone.color + '10' }}>
-              <p className="text-sm font-semibold mb-0.5" style={{ color: zone.color }}>Er zon: {zone.label}</p>
-              <p className="text-sm text-[var(--fg-muted)] leading-relaxed">{zone.text}</p>
-            </div>
-          </Card>
-          <FocusQuestion>{analysis.focus.quadrant}</FocusQuestion>
-        </Section>
-
-        {/* 6. Prioritering */}
-        <Section eyebrow="04 / Prioritering" title="Effekt mot genomförandeinsats"
-          intro="Insatserna är valda utifrån er profil och placerade efter förväntad effekt och hur mycket arbete de kräver.">
-          <div className="grid lg:grid-cols-[1fr_300px] gap-4 items-start">
-            <Card><PriorityMatrix items={initiatives} /></Card>
-            <InitiativeNeedBars siScores={siScores} />
-          </div>
-          <div className="grid sm:grid-cols-2 gap-4">
-            <div className="bg-[var(--bg-raised)] border border-[var(--border)] rounded-[14px] p-5 border-l-[5px] border-l-[#15803D]">
-              <p className="font-semibold text-[var(--fg)] mb-1">Rekommenderad start</p>
-              <p className="text-sm text-[var(--fg-muted)] leading-relaxed">
-                {startHere.map((i) => i.label).join(', ')} ger hög effekt med rimlig insats och skapar förutsättningar för mer träffsäkra satsningar.
-              </p>
-            </div>
-            <div className="bg-[var(--bg-raised)] border border-[var(--border)] rounded-[14px] p-5 border-l-[5px] border-l-[#C2410C]">
-              <p className="font-semibold text-[var(--fg)] mb-1">Beslutsprincip</p>
-              <p className="text-sm text-[var(--fg-muted)] leading-relaxed">
-                Börja med hög effekt och låg till måttlig insats. Starta större program först när målgrupp, behov och effektmått är tydliga.
-              </p>
-            </div>
-          </div>
-          <FocusQuestion>{analysis.focus.priority}</FocusQuestion>
-        </Section>
-
-        {/* 8. Rekommendationer */}
-        <Section eyebrow="05 / Rekommendationer" title="Vad vi rekommenderar"
-          intro="Under varje rekommendation visas utbildningar som matchar. Finns ingen färdig utbildning kan ni begära offert eller boka ett rådgivningssamtal.">
-          {aiLoading ? (
-            <SkeletonGrid rows={3} single />
-          ) : (
-            <div className="space-y-4">
-              {analysis.recommendations.map((rec, i) => (
-                <RecommendationCard key={`${rec.title}-${i}`} index={i} rec={rec} courses={courseMap.get(i) ?? []}
-                  coursesLoading={coursesLoading} via={via} showAdvisory={showAdvisory} />
-              ))}
-            </div>
-          )}
-        </Section>
-
-        {/* 9. 12 månader */}
-        <Section eyebrow="06 / Handlingsplan" title="Föreslagen väg framåt" intro="En enkel 12-månadersplan från nuläge till effekt.">
-          {aiLoading ? <SkeletonGrid rows={2} single /> : <Roadmap steps={analysis.roadmap} />}
-        </Section>
-
-        {/* 10. Nästa steg */}
-        <section className="rounded-[18px] bg-[var(--accent)] text-white px-6 sm:px-10 py-10 text-center">
-          <h2 className="text-[clamp(1.4rem,3vw,1.9rem)] font-bold tracking-[-0.02em] mb-2">Redo att hitta rätt utbildning?</h2>
-          <p className="text-white/80 text-[15px] mb-7 max-w-lg mx-auto">Matcha er kompetensprofil mot utbildningar från ledande lärosäten eller begär en offert på anpassad utbildning.</p>
-          <div className="flex flex-col sm:flex-row gap-3 justify-center">
-            <button onClick={() => navigate(`/catalog${via ? `?via=${encodeURIComponent(via)}` : ''}`)}
-              className="px-6 py-3 bg-white text-[var(--accent)] rounded-[12px] text-sm font-semibold hover:bg-white/90 transition-colors">
-              Sök utbildning
-            </button>
-            <button onClick={() => navigate(`/efterfraga${via ? `?via=${encodeURIComponent(via)}` : ''}`)}
-              className="px-6 py-3 bg-white text-[var(--accent)] rounded-[12px] text-sm font-semibold hover:bg-white/90 transition-colors">
-              Begär offert från lärosäten
-            </button>
-            <button onClick={onReset}
-              className="px-6 py-3 border border-white/70 text-white rounded-[12px] text-sm font-semibold hover:bg-white/10 transition-colors">
-              Gör en ny analys
-            </button>
-          </div>
-        </section>
-        </>)}
 
       </div>
     </div>
-  );
-}
-
-function DeepLock({ via }: { via: string | null }) {
-  const navigate = useNavigate();
-  return (
-    <section className="rounded-[18px] border border-[var(--border)] bg-[var(--bg-raised)] px-6 sm:px-10 py-10 text-center">
-      <Lock className="w-7 h-7 mx-auto text-[var(--accent)] mb-3" aria-hidden="true" />
-      <h2 className="text-[clamp(1.3rem,3vw,1.7rem)] font-bold tracking-[-0.02em] mb-2">Fördjupningen är låst</h2>
-      <p className="text-[15px] text-[var(--fg-muted)] max-w-xl mx-auto mb-5">
-        Fördjupningen går igenom varje dimension med tolkning, vad som ligger bakom poängen och åtgärder, och ger en riskkarta, rekommendationer med matchade utbildningar och en 12-månadersplan. Som PDF. Kortrapporten ovan är gratis.
-      </p>
-      <div className="flex flex-col sm:flex-row gap-3 justify-center">
-        <a href={ADVISORY_BOOKING_URL} target="_blank" rel="noopener noreferrer"
-          className="min-h-[44px] inline-flex items-center justify-center px-6 py-3 bg-[var(--accent)] text-white rounded-[12px] text-sm font-semibold hover:bg-[var(--accent-hover)] transition-colors">
-          Kontakta oss för att aktivera
-        </a>
-        <button onClick={() => navigate(`/efterfraga${via ? `?via=${encodeURIComponent(via)}` : ''}`)}
-          className="min-h-[44px] px-6 py-3 border border-[var(--accent)] text-[var(--accent)] rounded-[12px] text-sm font-semibold hover:bg-[var(--accent-dim)] transition-colors">
-          Begär offert på utbildning
-        </button>
-      </div>
-    </section>
   );
 }
 
