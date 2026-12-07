@@ -338,11 +338,11 @@ export function ResultsView({ result, onReset, onEditStep, savedSnapshot, savedA
           </div>
         </div>
 
-        {!readOnly && <SaveReportPanel result={result} analysis={analysis} analysisReady={!aiLoading} pdf={pdf} prepare={prepare} deepLocked={!deepAccess} />}
+        {!readOnly && <SaveReportPanel result={result} analysis={analysis} analysisReady={!aiLoading} pdf={pdf} shortPdf={shortPdf} prepare={prepare} deepLocked={!deepAccess} />}
 
         {(
           <ShortReport result={result} analysis={analysis} courseMap={courseMap} aiLoading={aiLoading} coursesLoading={coursesLoading}
-            via={via} showAdvisory={showAdvisory} pdf={shortPdf} onOpenDeep={() => document.getElementById('spara-rapport')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
+            via={via} showAdvisory={showAdvisory} pdf={shortPdf} readOnly={readOnly} onOpenDeep={() => document.getElementById('spara-rapport')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
         )}
 
 

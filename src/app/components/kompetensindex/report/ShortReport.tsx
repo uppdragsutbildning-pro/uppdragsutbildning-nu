@@ -18,6 +18,8 @@ interface Props {
   coursesLoading: boolean;
   via: string | null;
   showAdvisory: boolean;
+  // Nedladdning kräver inloggning och hanteras av panelen "Spara och ladda ner" (se SaveReportPanel).
+  readOnly?: boolean;
   pdf: { busy: boolean; download: () => void };
   onOpenDeep: () => void;
 }
@@ -47,7 +49,7 @@ function Lines() {
   );
 }
 
-export function ShortReport({ result, analysis, courseMap, aiLoading, coursesLoading, via, showAdvisory, pdf, onOpenDeep }: Props) {
+export function ShortReport({ result, analysis, courseMap, aiLoading, coursesLoading, via, showAdvisory, pdf, onOpenDeep, readOnly = false }: Props) {
   const { scores } = result;
   const total = bandFor(scores.total);
   const m = buildShortReport(result, analysis, courseMap);
@@ -234,13 +236,13 @@ export function ShortReport({ result, analysis, courseMap, aiLoading, coursesLoa
             <p className="font-semibold text-[var(--fg)]">Vill ni gå djupare?</p>
             <p className="text-sm text-[var(--fg-muted)]">Fördjupningsrapporten (PDF) går igenom varje dimension, risker och möjligheter, prioritering och kompetenser per roll. Den kräver konto och blir en betald funktion.</p>
           </div>
-          <button onClick={onOpenDeep} className={btn(true)}>
+          <button onClick={() => (readOnly ? onOpenDeep() : window.dispatchEvent(new CustomEvent('ski-request-pdf', { detail: 'deep' })))} className={btn(true)}>
             Hämta fördjupningen (PDF)<ArrowRight className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
         <div className="mt-6">
-          <button onClick={pdf.download} disabled={pdf.busy}
+          <button onClick={() => (readOnly ? pdf.download() : window.dispatchEvent(new CustomEvent('ski-request-pdf', { detail: 'short' })))} disabled={pdf.busy}
             className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-[10px] border border-[var(--border)] bg-[var(--bg-raised)] hover:bg-[var(--chip-bg)] disabled:opacity-60 text-[var(--fg)] text-sm font-medium transition-colors">
             <Download className="w-4 h-4" aria-hidden="true" />{pdf.busy ? 'Skapar PDF…' : 'Ladda ner kortrapporten (PDF)'}
           </button>
