@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { CheckCircle2, Download, Loader2, LogIn, Save } from 'lucide-react';
+import { CheckCircle2, Download, Loader2, Lock, LogIn, Save } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../../../contexts/AuthContext';
 import { useEmailCodeLogin } from '../../../../hooks/useEmailCodeLogin';
@@ -11,6 +11,7 @@ import {
 } from '../../../../lib/skiReports';
 import type { CPIResult } from '../../pages/KompetensindexPage';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../ui/dialog';
+import { DeepReportInfoDialog } from './DeepReportInfoDialog';
 
 // Spara rapporten på kontot och ladda ner PDF. Båda kräver inloggning, och panelen säger det tydligt.
 // Inloggning sker med engångskod via e-post, inline, så att rapporten inte går förlorad. Klickar användaren
@@ -21,12 +22,12 @@ interface Props {
   result: CPIResult;
   analysis: Analysis;
   analysisReady: boolean;
-  // Fördjupningen (lång PDF) och kortrapporten (kort PDF). Båda kräver inloggning.
+  // Kortrapporten (kort PDF) kräver registrering. Fördjupningen (lång PDF) är en betald funktion.
   pdf: { busy: boolean; download: () => void };
   shortPdf: { busy: boolean; download: () => void };
   // Hämtar fördjupad text (om den saknas) och ger den kompletta analysen att spara.
   prepare: () => Promise<Analysis>;
-  // Fördjupningen är låst: ingen PDF-nedladdning (den innehåller fördjupningen). Sparandet fungerar som vanligt.
+  // Fördjupningen är låst (betald funktion): knappen förklarar det i stället för att ladda ner. Sparandet fungerar som vanligt.
   deepLocked?: boolean;
 }
 
@@ -55,8 +56,7 @@ export function SaveReportPanel({ result, analysis, analysisReady, pdf, shortPdf
   const [loginOpen, setLoginOpen] = useState(false);
   const [intent, setIntent] = useState<'save' | 'short' | 'deep'>('save');
 
-  // Fördjupningen kan låsas (VITE_DEEP_REPORT_LOCKED); kortrapportens PDF är alltid tillgänglig för inloggade.
-  const showDeepPdf = !deepLocked;
+  const [paidOpen, setPaidOpen] = useState(false);
   const via = marketplace?.slug ? `&via=${encodeURIComponent(marketplace.slug)}` : '';
   const isStaff = !!profile; // leverantörer och admin har inte Mitt konto
 
@@ -98,7 +98,7 @@ export function SaveReportPanel({ result, analysis, analysisReady, pdf, shortPdf
 
   // Utloggade ber om inloggning med engångskod; inloggade får filen direkt.
   function requestPdf(which: 'short' | 'deep') {
-    if (which === 'deep' && deepLocked) return;
+    if (which === 'deep' && deepLocked) { setPaidOpen(true); return; } // betald funktion: förklara, ingen inloggning behövs
     if (user) { (which === 'short' ? shortPdf : pdf).download(); return; }
     setIntent(which);
     setLoginOpen(true);
@@ -125,15 +125,18 @@ export function SaveReportPanel({ result, analysis, analysisReady, pdf, shortPdf
     setLoginOpen(true);
   }
 
+  const shortLabel = user ? 'Ladda ner kortrapport (PDF)' : 'Registrera dig och ladda ner kortrapport';
+  const shortButton = <PdfButton onClick={() => requestPdf('short')} busy={shortPdf.busy} label={shortLabel} />;
+
   return (
     <div id="spara-rapport" className="rounded-[14px] border border-[var(--border)] bg-[var(--bg-raised)] p-5 sm:p-6 scroll-mt-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-xl">
           <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--accent)] mb-1">Spara och ladda ner</p>
-          <h3 className="font-bold text-[var(--fg)] leading-snug">Spara rapporten och ladda ner den som PDF</h3>
+          <h3 className="font-bold text-[var(--fg)] leading-snug">Spara rapporten och ladda ner kortrapporten</h3>
           <p className="mt-1.5 text-sm text-[var(--fg-muted)] leading-relaxed">
-            <strong className="text-[var(--fg)]">Du behöver logga in för att spara rapporten och ladda ner PDF:en.</strong>{' '}
-            Det går utan lösenord: vi skickar en engångskod till din e-post. Sparade rapporter hittar du sedan under Mitt konto. Fördjupningen som PDF kräver konto och blir en betald funktion.
+            <strong className="text-[var(--fg)]">Du behöver registrera dig för att spara rapporten och ladda ner kortrapporten som PDF.</strong>{' '}
+            Det är gratis och går utan lösenord: vi skickar en engångskod till din e-post. Sparade rapporter hittar du sedan under Mitt konto.
           </p>
         </div>
         {savedId && (
@@ -148,14 +151,12 @@ export function SaveReportPanel({ result, analysis, analysisReady, pdf, shortPdf
           <span className="inline-flex items-center gap-1.5 text-sm font-medium text-[#15803D]">
             <CheckCircle2 className="w-4 h-4" aria-hidden="true" />Sparad i Mitt konto
           </span>
-          <><PdfButton onClick={() => requestPdf('short')} busy={shortPdf.busy} label={user ? 'Ladda ner kortrapport (PDF)' : 'Logga in och ladda ner kortrapport'} />
-{showDeepPdf && <PdfButton onClick={() => requestPdf('deep')} busy={pdf.busy} label={user ? 'Ladda ner fördjupning (PDF)' : 'Logga in och ladda ner fördjupning'} />}</>
+          {shortButton}
         </div>
       ) : isStaff ? (
         <p className="mt-4 text-sm text-[var(--fg-muted)]">
           Du är inloggad som {profile?.role === 'admin' ? 'administratör' : 'leverantör'}. Rapporter sparas på ett köparkonto: logga ut och logga in som köpare för att spara.
-          <span className="mt-3 flex flex-wrap gap-3"><PdfButton onClick={() => requestPdf('short')} busy={shortPdf.busy} label={user ? 'Ladda ner kortrapport (PDF)' : 'Logga in och ladda ner kortrapport'} />
-{showDeepPdf && <PdfButton onClick={() => requestPdf('deep')} busy={pdf.busy} label={user ? 'Ladda ner fördjupning (PDF)' : 'Logga in och ladda ner fördjupning'} />}</span>
+          <span className="mt-3 flex flex-wrap gap-3">{shortButton}</span>
         </p>
       ) : (
         <div className="mt-4 space-y-3">
@@ -172,16 +173,38 @@ export function SaveReportPanel({ result, analysis, analysisReady, pdf, shortPdf
               </button>
             ) : (
               <button type="button" onClick={openLogin} disabled={!analysisReady} className={primary}>
-                <LogIn className="w-4 h-4" aria-hidden="true" />Logga in för att spara
+                <LogIn className="w-4 h-4" aria-hidden="true" />Registrera dig och spara
               </button>
             )}
-            <><PdfButton onClick={() => requestPdf('short')} busy={shortPdf.busy} label={user ? 'Ladda ner kortrapport (PDF)' : 'Logga in och ladda ner kortrapport'} />
-{showDeepPdf && <PdfButton onClick={() => requestPdf('deep')} busy={pdf.busy} label={user ? 'Ladda ner fördjupning (PDF)' : 'Logga in och ladda ner fördjupning'} />}</>
+            {shortButton}
             {!analysisReady && <span className="text-xs text-[var(--fg-subtle)]">Väntar på att analysen blir klar…</span>}
           </div>
         </div>
       )}
 
+      <div className="mt-5 rounded-[12px] border border-[var(--border)] bg-[var(--bg)] p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="max-w-lg">
+          <p className="text-sm font-semibold text-[var(--fg)] flex flex-wrap items-center gap-2">
+            Fördjupningsrapport (PDF)
+            {deepLocked && <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-dim)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent)]"><Lock className="w-3 h-3" aria-hidden="true" />Betald funktion</span>}
+          </p>
+          <p className="mt-0.5 text-xs text-[var(--fg-muted)] leading-relaxed">
+            {deepLocked
+              ? 'Cirka 20 sidor med varje dimension, risker och möjligheter, prioritering och kompetenser per roll. Kräver betalning utöver registreringen.'
+              : 'Cirka 20 sidor med varje dimension, risker och möjligheter, prioritering och kompetenser per roll. Kräver registrering.'}
+          </p>
+        </div>
+        {deepLocked ? (
+          <button type="button" onClick={() => setPaidOpen(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-[10px] border border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent-dim)] text-sm font-semibold transition-colors">
+            <Lock className="w-4 h-4" aria-hidden="true" />Beställ fördjupningen
+          </button>
+        ) : (
+          <PdfButton onClick={() => requestPdf('deep')} busy={pdf.busy} label={user ? 'Ladda ner fördjupning (PDF)' : 'Registrera dig och ladda ner fördjupning'} />
+        )}
+      </div>
+
+      <DeepReportInfoDialog open={paidOpen} onOpenChange={setPaidOpen} showAdvisory={!marketplace} />
       <LoginDialog open={loginOpen} onOpenChange={setLoginOpen} redirectVia={via} intent={intent}
         onLoggedIn={() => { setLoginOpen(false); if (intent === 'save') setSaveAfterLogin(true); else setPdfAfterLogin(intent); }} />
     </div>
@@ -211,9 +234,9 @@ function LoginDialog({ open, onOpenChange, onLoggedIn, redirectVia, intent }: {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="ub-theme sm:max-w-[420px]">
         <DialogHeader>
-          <DialogTitle>{intent !== 'save' ? 'Logga in för att ladda ner PDF' : 'Logga in för att spara'}</DialogTitle>
+          <DialogTitle>{intent !== 'save' ? 'Registrera dig för att ladda ner PDF' : 'Registrera dig för att spara'}</DialogTitle>
           <DialogDescription>
-            Ange din e-postadress så skickar vi en engångskod. Ingen lösenord behövs, och nya användare skapas automatiskt.
+            Ange din e-postadress så skickar vi en engångskod. Inget lösenord behövs, och ett gratis konto skapas automatiskt om du är ny.
           </DialogDescription>
         </DialogHeader>
         {!sent ? (
@@ -230,7 +253,7 @@ function LoginDialog({ open, onOpenChange, onLoggedIn, redirectVia, intent }: {
               onChange={(e) => setCode(e.target.value)} placeholder="Kod från mejlet" className={inputClass} autoFocus />
             {login.error && <p className="text-xs text-red-600">{login.error}</p>}
             <button type="submit" disabled={login.verifying} className={`${primary} w-full`}>
-              {login.verifying ? 'Kontrollerar…' : intent !== 'save' ? 'Logga in och ladda ner' : 'Logga in och spara'}
+              {login.verifying ? 'Kontrollerar…' : intent !== 'save' ? 'Fortsätt och ladda ner' : 'Fortsätt och spara'}
             </button>
             <button type="button" disabled={login.cooldown > 0 || login.sending} onClick={() => send()}
               className="w-full text-xs text-[var(--fg-muted)] hover:underline disabled:opacity-60">

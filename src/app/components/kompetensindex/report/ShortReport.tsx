@@ -1,6 +1,9 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { ArrowRight, CalendarCheck, Download, FileText, GraduationCap } from 'lucide-react';
+import { ArrowRight, CalendarCheck, Download, FileText, GraduationCap, Lock } from 'lucide-react';
+import { useAuth } from '../../../../contexts/AuthContext';
+import { useDeepAccess } from '../../../../lib/deepAccess';
+import { DeepReportInfoDialog } from './DeepReportInfoDialog';
 import { DIMS, DIM_KEYS, TOTAL_BAND_TEXT, bandFor, dimBandLabel, type Analysis, type Priority } from '../../../../lib/kompetensindexReport';
 import { ADVISORY_BOOKING_URL, ADVISORY_LABEL } from '../../../../lib/advisory';
 import { INDUSTRY_BENCHMARK_MIN } from '../../../../lib/reportConfig';
@@ -50,6 +53,9 @@ function Lines() {
 }
 
 export function ShortReport({ result, analysis, courseMap, aiLoading, coursesLoading, via, showAdvisory, pdf, onOpenDeep, readOnly = false }: Props) {
+  const { user } = useAuth();
+  const deepAccess = useDeepAccess();
+  const [paidOpen, setPaidOpen] = useState(false);
   const { scores } = result;
   const total = bandFor(scores.total);
   const m = buildShortReport(result, analysis, courseMap);
@@ -231,22 +237,31 @@ export function ShortReport({ result, analysis, courseMap, aiLoading, coursesLoa
           )}
         </div>
 
-        <div className="mt-6 rounded-[14px] bg-[var(--accent-dim)] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <p className="font-semibold text-[var(--fg)]">Vill ni gå djupare?</p>
-            <p className="text-sm text-[var(--fg-muted)]">Fördjupningsrapporten (PDF) går igenom varje dimension, risker och möjligheter, prioritering och kompetenser per roll. Den kräver konto och blir en betald funktion.</p>
+        {/* Två val med samma funktion som panelen Spara och ladda ner: kortrapporten kräver registrering, fördjupningen är en betald funktion. */}
+        <div className="mt-6 grid gap-3 sm:grid-cols-2">
+          <div className="rounded-[14px] border border-[var(--border)] bg-[var(--bg-raised)] px-5 py-4 flex flex-col">
+            <p className="font-semibold text-[var(--fg)] flex items-center gap-2"><FileText className="w-4 h-4 text-[var(--accent)]" aria-hidden="true" />Kortrapporten som PDF</p>
+            <p className="mt-1 text-sm text-[var(--fg-muted)] flex-1">Den här sammanfattningen att spara och dela. Gratis, kräver att du registrerar dig.</p>
+            <button onClick={() => (readOnly ? pdf.download() : window.dispatchEvent(new CustomEvent('ski-request-pdf', { detail: 'short' })))} disabled={pdf.busy}
+              className="mt-3 self-start inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-[10px] border border-[var(--border)] bg-[var(--bg-raised)] hover:bg-[var(--chip-bg)] disabled:opacity-60 text-[var(--fg)] text-sm font-medium transition-colors">
+              <Download className="w-4 h-4" aria-hidden="true" />{pdf.busy ? 'Skapar PDF…' : user ? 'Ladda ner kortrapport (PDF)' : 'Registrera dig och ladda ner'}
+            </button>
           </div>
-          <button onClick={() => (readOnly ? onOpenDeep() : window.dispatchEvent(new CustomEvent('ski-request-pdf', { detail: 'deep' })))} className={btn(true)}>
-            Hämta fördjupningen (PDF)<ArrowRight className="w-4 h-4" aria-hidden="true" />
-          </button>
+          <div className="rounded-[14px] bg-[var(--accent-dim)] px-5 py-4 flex flex-col">
+            <p className="font-semibold text-[var(--fg)] flex flex-wrap items-center gap-2">
+              Vill ni gå djupare?
+              {deepAccess ? null : <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-raised)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent)]"><Lock className="w-3 h-3" aria-hidden="true" />Betald funktion</span>}
+            </p>
+            <p className="mt-1 text-sm text-[var(--fg-muted)] flex-1">
+              Fördjupningsrapporten (PDF) går igenom varje dimension, risker och möjligheter, prioritering och kompetenser per roll.
+              {deepAccess ? ' Kräver registrering.' : ' Kräver betalning utöver registreringen.'}
+            </p>
+            <button onClick={() => (readOnly ? (deepAccess ? onOpenDeep() : setPaidOpen(true)) : window.dispatchEvent(new CustomEvent('ski-request-pdf', { detail: 'deep' })))} className={`${btn(true)} mt-3 self-start`}>
+              {deepAccess ? 'Hämta fördjupningen (PDF)' : 'Beställ fördjupningen'}<ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
         </div>
-
-        <div className="mt-6">
-          <button onClick={() => (readOnly ? pdf.download() : window.dispatchEvent(new CustomEvent('ski-request-pdf', { detail: 'short' })))} disabled={pdf.busy}
-            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-[10px] border border-[var(--border)] bg-[var(--bg-raised)] hover:bg-[var(--chip-bg)] disabled:opacity-60 text-[var(--fg)] text-sm font-medium transition-colors">
-            <Download className="w-4 h-4" aria-hidden="true" />{pdf.busy ? 'Skapar PDF…' : 'Ladda ner kortrapporten (PDF)'}
-          </button>
-        </div>
+        <DeepReportInfoDialog open={paidOpen} onOpenChange={setPaidOpen} showAdvisory={showAdvisory} />
       </section>
     </div>
   );
