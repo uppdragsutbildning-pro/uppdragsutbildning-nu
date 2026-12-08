@@ -208,9 +208,40 @@ export interface CompetenceNeed {
   groupLabel: string;
   // Tom/saknas = hela gruppen. Annars bara de valda kompetenserna.
   skills?: GroupSkill[];
+  // Område som köparen lagt till själv (utöver rollens föreslagna). groupId är då ett taxonomi-id (grupp utanför rollen),
+  // `egen:skill:<id>` (område uppkallat efter en enskild kompetens) eller `egen:<text>` (fritext utan taxonomikoppling).
+  custom?: boolean;
 }
 
+// Högst tre områden ur rollens egna grupper, och högst fem totalt inklusive egna.
 export const MAX_NEEDS_PER_ROLE = 3;
+export const MAX_TOTAL_NEEDS_PER_ROLE = 5;
+
+export interface CompetenceHit { kind: 'group' | 'skill'; id: string; label: string; groupId?: string; groupLabel?: string }
+
+// Sök kompetensgrupper och kompetenser i hela taxonomin (för egna områden).
+export async function searchCompetences(query: string): Promise<CompetenceHit[]> {
+  if (query.trim().length < 2) return [];
+  try {
+    const { data, error } = await supabase.rpc('taxonomy_search_competences', { p_query: query.trim(), p_limit: 12 });
+    if (error || !Array.isArray(data)) return [];
+    return (data as { kind: 'group' | 'skill'; id: string; label: string; group_id: string | null; group_label: string | null }[])
+      .map((r) => ({ kind: r.kind, id: r.id, label: r.label, groupId: r.group_id ?? undefined, groupLabel: r.group_label ?? undefined }));
+  } catch {
+    return [];
+  }
+}
+
+// Alla kompetenser i en kompetensgrupp, oberoende av yrkesroll.
+export async function fetchHeadlineSkills(groupId: string): Promise<GroupSkill[]> {
+  try {
+    const { data, error } = await supabase.rpc('taxonomy_headline_skills', { p_group_id: groupId });
+    if (error || !Array.isArray(data)) return [];
+    return data as GroupSkill[];
+  } catch {
+    return [];
+  }
+}
 
 // Kompetensgrupper för en uppsättning SSYK-grupper (ur cachen). Tomt svar = cachen saknar data, steget kan hoppas över.
 export async function fetchRoleCompetenceGroups(ssyk4Ids: string[]): Promise<Record<string, CompetenceGroup[]>> {
@@ -242,10 +273,15 @@ export async function fetchGroupSkills(ssyk4Id: string, groupId: string): Promis
 export async function resolveNeedSkillIds(needs: CompetenceNeed[]): Promise<string[]> {
   const ids = new Set<string>();
   const wholeGroups: { ssyk4Id: string; groupId: string }[] = [];
+  const customGroups: string[] = [];
   for (const n of needs) {
     if (n.skills && n.skills.length > 0) n.skills.forEach((s) => ids.add(s.id));
-    else wholeGroups.push({ ssyk4Id: n.ssyk4Id, groupId: n.groupId });
+    else if (n.custom) {
+      // Fritext saknar taxonomikoppling. En grupp utanför rollen löses upp till alla sina kompetenser.
+      if (!n.groupId.startsWith('egen:')) customGroups.push(n.groupId);
+    } else wholeGroups.push({ ssyk4Id: n.ssyk4Id, groupId: n.groupId });
   }
+  for (const g of customGroups) (await fetchHeadlineSkills(g)).forEach((sk) => ids.add(sk.id));
   if (wholeGroups.length > 0) {
     try {
       const { data, error } = await supabase.rpc('taxonomy_group_skill_ids', { p_pairs: wholeGroups });

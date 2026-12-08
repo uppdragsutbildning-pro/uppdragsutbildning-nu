@@ -284,6 +284,8 @@ export function KompetensindexPage() {
           yrkesroller: answers.li3,
           kompetenser: answers.li3Needs ?? [],
           taxonomy_version: taxonomyVersion,
+          // Anonym mätning: hur många egna områden köparen lade till (visar var taxonomin är tunn). Namnen finns i `kompetenser`.
+          egna_omraden_antal: (answers.li3Needs ?? []).filter((n) => n.custom).length,
           // Anonym mätning: antal förslag som visades och hur många som godtogs. Inga fritexter.
           ai_hjalp: answers.aiHelp ? {
             roller_foreslagna: answers.aiHelp.roles?.length ?? 0,

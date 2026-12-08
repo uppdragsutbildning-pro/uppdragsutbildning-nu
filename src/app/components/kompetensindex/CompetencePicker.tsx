@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
 import { fetchGroupSuggestions, type GroupSuggestion } from '../../../lib/competenceSuggestions';
 import { useMarketplace } from '../../../lib/marketplaceContext';
@@ -8,6 +8,10 @@ import {
   insightKey,
   type GroupInsight,
   fetchGroupSkills,
+  fetchHeadlineSkills,
+  searchCompetences,
+  MAX_TOTAL_NEEDS_PER_ROLE,
+  type CompetenceHit,
   fetchRoleCompetenceGroups,
   MAX_NEEDS_PER_ROLE,
   type CompetenceGroup,
@@ -128,7 +132,7 @@ export function CompetencePicker({ roles, needs, onChange, freetext = '', onSugg
   return (
     <div className="mt-8 space-y-4">
       <p className="text-sm text-slate-600">
-        Vilka områden behöver stärkas? Högst {MAX_NEEDS_PER_ROLE} per roll. Du kan hoppa över steget, då utgår rapporten från rollernas kompetenser.
+        Vilka områden behöver stärkas? Högst {MAX_NEEDS_PER_ROLE} av rollens områden, och högst {MAX_TOTAL_NEEDS_PER_ROLE} med egna. Du kan hoppa över steget, då utgår rapporten från rollernas kompetenser.
       </p>
       {!loaded && <p className="text-sm text-slate-500" aria-live="polite">Hämtar kompetensområden …</p>}
       {loaded && freetext.trim().length >= 15 && (
@@ -198,8 +202,12 @@ function RoleNeeds({
   onToggle: () => void;
   onChange: (needs: CompetenceNeed[]) => void;
 }) {
-  const full = needs.length >= MAX_NEEDS_PER_ROLE;
-  const byGroup = new Map(needs.map((n) => [n.groupId, n]));
+  const proposalNeeds = needs.filter((n) => !n.custom);
+  const customNeeds = needs.filter((n) => n.custom);
+  const totalFull = needs.length >= MAX_TOTAL_NEEDS_PER_ROLE;
+  // För rollens egna områden gäller både taket på tre och totaltaket på fem (inklusive egna).
+  const full = proposalNeeds.length >= MAX_NEEDS_PER_ROLE || totalFull;
+  const byGroup = new Map(proposalNeeds.map((n) => [n.groupId, n]));
   const [deepen, setDeepen] = useState<string | null>(null);
   const [skills, setSkills] = useState<GroupSkill[]>([]);
   const [loadingSkills, setLoadingSkills] = useState(false);
@@ -224,6 +232,27 @@ function RoleNeeds({
       onChange([...needs, { roleId: role.id, ssyk4Id: role.ssyk4Id!, groupId: g.id, groupLabel: g.label }]);
     }
   };
+
+  const addCustom = (n: { groupId: string; groupLabel: string; skills?: GroupSkill[] }) => {
+    if (totalFull || needs.some((x) => x.groupId === n.groupId)) return;
+    onChange([...needs, { roleId: role.id, ssyk4Id: role.ssyk4Id!, custom: true, ...n }]);
+  };
+  const addFromHit = (h: CompetenceHit) => {
+    if (h.kind === 'group') {
+      const own = groups.find((g) => g.id === h.id);
+      if (own) { if (!byGroup.has(own.id)) toggle(own); return; } // finns redan bland rollens områden
+      addCustom({ groupId: h.id, groupLabel: h.label });
+    } else {
+      // En enskild kompetens blir ett eget område med kompetensens namn.
+      addCustom({ groupId: `egen:skill:${h.id}`, groupLabel: h.label, skills: [{ id: h.id, label: h.label }] });
+    }
+  };
+  const addFromText = (text: string) => {
+    const label = text.trim().replace(/\s+/g, ' ').slice(0, 80);
+    if (label.length < 2) return;
+    addCustom({ groupId: `egen:${label.toLowerCase().replace(/[^a-z0-9åäö]+/g, '-').replace(/^-|-$/g, '') || 'omrade'}`, groupLabel: label });
+  };
+  const removeCustom = (groupId: string) => onChange(needs.filter((n) => n.groupId !== groupId));
 
   const openDeepen = (g: CompetenceGroup) => {
     if (deepen === g.id) { setDeepen(null); return; }
@@ -289,13 +318,15 @@ function RoleNeeds({
         className="w-full min-h-[44px] flex items-baseline justify-between gap-3 text-left p-4"
       >
         <span className="text-sm font-semibold text-slate-900">{role.label}</span>
-        <span className="text-xs text-slate-500 shrink-0">{needs.length} av {MAX_NEEDS_PER_ROLE} valda</span>
+        <span className="text-xs text-slate-500 shrink-0">{needs.length} av {MAX_TOTAL_NEEDS_PER_ROLE} valda</span>
       </button>
 
       {expanded && (
         <div className="px-4 pb-4 space-y-3">
           {hasRec && <p className="text-xs text-slate-500">Områden som passar dina svar eller har kurser står först.</p>}
-          {full && <p className="text-xs text-slate-500">Du har valt max {MAX_NEEDS_PER_ROLE} områden. Ta bort ett för att välja ett annat.</p>}
+          {full && <p className="text-xs text-slate-500">
+            {totalFull ? `Du har valt max ${MAX_TOTAL_NEEDS_PER_ROLE} områden.` : `Du har valt max ${MAX_NEEDS_PER_ROLE} av rollens områden.`} Ta bort ett för att välja ett annat.
+          </p>}
           <div className="grid gap-2">
             {primary.map((x) => <Chip key={x.g.id} x={x} />)}
           </div>
@@ -309,12 +340,34 @@ function RoleNeeds({
             </div>
           )}
 
+          {customNeeds.length > 0 && (
+            <div className="grid gap-2">
+              {customNeeds.map((n) => (
+                <button
+                  key={n.groupId}
+                  type="button"
+                  role="checkbox"
+                  aria-checked
+                  onClick={() => removeCustom(n.groupId)}
+                  className="flex items-start gap-3 w-full min-h-[44px] rounded-lg border border-blue-600 bg-blue-100 px-4 py-3 text-left text-sm text-blue-800"
+                >
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border bg-blue-600 border-blue-600 text-white" aria-hidden="true">
+                    <Check className="w-3.5 h-3.5" />
+                  </span>
+                  <span className="font-medium">{n.groupLabel}<span className="ml-2 text-xs font-semibold text-blue-700">Eget område</span></span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          <AddOwn disabled={totalFull} onHit={addFromHit} onText={addFromText} />
+
           {needs.length > 0 && (
             <div className="border-t border-slate-100 pt-2">
-              <p className="text-xs text-slate-500 mb-1">Förfina (valfritt): välj specifika kompetenser i ett område. Annars gäller hela området.</p>
+              <p className="text-xs text-slate-500 mb-1">Förfina (valfritt): välj specifika kompetenser i ett område. Annars gäller hela området (för egna områden utan val: bara namnet).</p>
               {needs.map((n) => {
                 const g = groups.find((x) => x.id === n.groupId);
-                if (!g) return null;
+                if (!g) return n.custom ? <CustomRefine key={n.groupId} need={n} onToggleSkill={(sk) => toggleSkill(n.groupId, sk)} /> : null;
                 return (
                   <div key={n.groupId}>
                     <button
@@ -362,6 +415,129 @@ function RoleNeeds({
           >
             Hoppa över – använd rollens standardkompetenser
           </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// "Saknas något?": sök bland alla kompetensgrupper och kompetenser, eller lägg till ett eget område med egna ord.
+function AddOwn({ disabled, onHit, onText }: { disabled: boolean; onHit: (h: CompetenceHit) => void; onText: (t: string) => void }) {
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<CompetenceHit[]>([]);
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handler = (e: MouseEvent) => { if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
+
+  useEffect(() => {
+    if (query.trim().length < 2) { setResults([]); return; }
+    let cancelled = false;
+    const timer = setTimeout(() => { searchCompetences(query).then((r) => { if (!cancelled) setResults(r); }); }, 300);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [query]);
+
+  const done = () => { setQuery(''); setResults([]); setOpen(false); };
+  const text = query.trim();
+  return (
+    <div ref={boxRef} className="relative border-t border-slate-100 pt-3">
+      <p className="text-sm font-medium text-slate-700 mb-2">Saknas något? Lägg till eget område eller kompetens</p>
+      <input
+        type="text"
+        value={query}
+        onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
+        onFocus={() => { if (query) setOpen(true); }}
+        disabled={disabled}
+        placeholder={disabled ? 'Du har valt max antal områden' : 'T.ex. ”AI”, ”dataanalys” eller ”generativ AI”'}
+        aria-label="Lägg till eget område eller kompetens"
+        className="w-full min-h-[44px] border border-slate-300 rounded-lg px-4 py-3 text-base sm:text-sm focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200 disabled:bg-slate-50"
+        autoComplete="off"
+      />
+      {open && text.length >= 2 && !disabled && (
+        <ul className="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-lg shadow-lg max-h-72 overflow-y-auto">
+          {results.map((h) => (
+            <li key={`${h.kind}:${h.id}`}>
+              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { onHit(h); done(); }}
+                className="w-full min-h-[44px] text-left px-4 py-2.5 hover:bg-blue-50 text-sm text-slate-700">
+                {h.label}
+                <span className="ml-2 text-xs text-slate-500">{h.kind === 'group' ? 'Område' : `Kompetens${h.groupLabel && !BROAD.test(h.groupLabel) ? ` · ${h.groupLabel}` : ''}`}</span>
+              </button>
+            </li>
+          ))}
+          <li>
+            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { onText(text); done(); }}
+              className="w-full min-h-[44px] text-left px-4 py-2.5 hover:bg-blue-50 text-sm font-medium text-blue-700 border-t border-slate-100">
+              Lägg till ”{text}” som eget område
+            </button>
+          </li>
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// Förfina ett eget område: valda kompetenser, kompetenserna i gruppen (om området är en taxonomigrupp) och sök i hela taxonomin.
+function CustomRefine({ need, onToggleSkill }: { need: CompetenceNeed; onToggleSkill: (s: GroupSkill) => void }) {
+  const [open, setOpen] = useState(false);
+  const [groupSkills, setGroupSkills] = useState<GroupSkill[]>([]);
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState<GroupSkill[]>([]);
+  const isTaxonomyGroup = !need.groupId.startsWith('egen:');
+
+  useEffect(() => {
+    if (!open || !isTaxonomyGroup) return;
+    let active = true;
+    fetchHeadlineSkills(need.groupId).then((r) => { if (active) setGroupSkills(r); });
+    return () => { active = false; };
+  }, [open, need.groupId, isTaxonomyGroup]);
+
+  useEffect(() => {
+    if (query.trim().length < 2) { setFound([]); return; }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      searchCompetences(query).then((r) => { if (!cancelled) setFound(r.filter((h) => h.kind === 'skill').map((h) => ({ id: h.id, label: h.label }))); });
+    }, 300);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [query]);
+
+  const chosen = need.skills ?? [];
+  const isOn = (id: string) => chosen.some((x) => x.id === id);
+  const Pill = ({ sk }: { sk: GroupSkill }) => (
+    <button type="button" onClick={() => onToggleSkill(sk)} aria-pressed={isOn(sk.id)}
+      className={`min-h-[44px] px-3 py-2 rounded-full text-sm border text-left ${isOn(sk.id) ? 'bg-blue-100 border-blue-600 text-blue-700' : 'bg-white border-slate-200 text-slate-600 hover:bg-blue-50'}`}>
+      {sk.label}
+    </button>
+  );
+  const shownFound = found.filter((f) => !isOn(f.id) && !groupSkills.some((g) => g.id === f.id));
+  return (
+    <div>
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
+        className="min-h-[44px] text-sm text-blue-700 underline underline-offset-2 text-left">
+        {open ? 'Dölj' : 'Förfina'} {need.groupLabel} (eget område){chosen.length > 0 ? ` (${chosen.length} valda)` : ''}
+      </button>
+      {open && (
+        <div className="mt-1 mb-2 rounded-lg bg-slate-50 p-3 space-y-3">
+          {chosen.length > 0 && <div className="flex flex-wrap gap-2">{chosen.map((sk) => <Pill key={sk.id} sk={sk} />)}</div>}
+          {groupSkills.filter((g) => !isOn(g.id)).length > 0 && (
+            <div className="flex flex-wrap gap-2">{groupSkills.filter((g) => !isOn(g.id)).map((sk) => <Pill key={sk.id} sk={sk} />)}</div>
+          )}
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Sök kompetens att lägga till"
+            aria-label={`Sök kompetens för ${need.groupLabel}`}
+            className="w-full min-h-[44px] border border-slate-300 rounded-lg px-4 py-3 text-base sm:text-sm bg-white focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200"
+            autoComplete="off"
+          />
+          {shownFound.length > 0 && <div className="flex flex-wrap gap-2">{shownFound.map((sk) => <Pill key={sk.id} sk={sk} />)}</div>}
+          {!isTaxonomyGroup && chosen.length === 0 && (
+            <p className="text-xs text-slate-500">Väljer du inga kompetenser gäller bara områdets namn. Då kan vi inte koppla kurser automatiskt.</p>
+          )}
         </div>
       )}
     </div>
