@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Check, Loader2 } from 'lucide-react';
 import { fetchGroupSuggestions, type GroupSuggestion } from '../../../lib/competenceSuggestions';
 import { useMarketplace } from '../../../lib/marketplaceContext';
 import { GENERIC, loadCoursesForReport, type ReportCourse } from '../../../lib/reportCourseMatching';
@@ -27,6 +28,9 @@ interface CompetencePickerProps {
 }
 
 const STOP = new Set(['inom', 'under', 'behöver', 'verksamhet', 'verksamheten', 'organisationen', 'kommer', 'vilka', 'vilken', 'också', 'några', 'skulle', 'finns', 'arbeta', 'arbetet', 'andra', 'denna', 'dessa', 'måste', 'vill']);
+// Samma roller och text ger samma förslag: cachen sparar ett AI-anrop när man går fram och tillbaka.
+const suggestionCache = new Map<string, GroupSuggestion[]>();
+const MAX_SHOWN = 6;
 const BROAD = /^(övriga|certifikat|yrkesbevis|allmänna|examen|körkort|språk)/i;
 
 function searchTerms(text: string): string[] {
@@ -50,14 +54,29 @@ export function CompetencePicker({ roles, needs, onChange, freetext = '', onSugg
   const [feedback, setFeedback] = useState<'ja' | 'nej' | null>(null);
   const [suggestState, setSuggestState] = useState<'idle' | 'loading' | 'done' | 'failed'>('idle');
   const roleKey = roles.map((r) => r.id).join(',');
-  // Nya roller eller ny text gör gamla förslag inaktuella.
-  useEffect(() => { setSuggestions([]); setSuggestState('idle'); setFeedback(null); }, [roleKey, freetext]);
-  const runSuggest = () => {
+  const [retry, setRetry] = useState(0);
+  // Förslagen hämtas automatiskt när steget visas. Nya roller eller ny text gör gamla förslag inaktuella.
+  useEffect(() => {
+    setFeedback(null);
+    if (roles.length === 0 || freetext.trim().length < 15) { setSuggestions([]); setSuggestState('idle'); return; }
+    const key = `${roleKey}|${freetext}`;
+    const hit = suggestionCache.get(key);
+    if (hit) { setSuggestions(hit); setSuggestState('done'); onSuggested?.(hit.map((x) => ({ roleId: x.roleId, groupId: x.groupId }))); return; }
+    let active = true;
+    setSuggestions([]);
     setSuggestState('loading');
     fetchGroupSuggestions(roles, freetext)
-      .then((s) => { setSuggestions(s); setSuggestState('done'); onSuggested?.(s.map((x) => ({ roleId: x.roleId, groupId: x.groupId }))); })
-      .catch(() => setSuggestState('failed'));
-  };
+      .then((s) => {
+        if (!active) return;
+        suggestionCache.set(key, s);
+        setSuggestions(s); setSuggestState('done');
+        onSuggested?.(s.map((x) => ({ roleId: x.roleId, groupId: x.groupId })));
+      })
+      .catch(() => { if (active) setSuggestState('failed'); });
+    return () => { active = false; };
+    // onSuggested ändras vid varje rendering i föräldern och ska inte starta om hämtningen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roleKey, freetext, retry]);
   const terms = useMemo(() => searchTerms(freetext), [freetext]);
   const termKey = terms.join(',');
 
@@ -108,42 +127,42 @@ export function CompetencePicker({ roles, needs, onChange, freetext = '', onSugg
 
   return (
     <div className="mt-8 space-y-4">
-      <div>
-        <p className="text-sm font-medium text-slate-700">3. Välj kompetensområden per roll (valfritt)</p>
-        <p className="text-sm text-slate-500 mt-1">
-          Vilka områden behöver stärkas? Högst {MAX_NEEDS_PER_ROLE} per roll. Hoppar du över steget utgår rapporten från rollens kompetenser.
-        </p>
-      </div>
+      <p className="text-sm text-slate-600">
+        Vilka områden behöver stärkas? Högst {MAX_NEEDS_PER_ROLE} per roll. Du kan hoppa över steget, då utgår rapporten från rollernas kompetenser.
+      </p>
       {!loaded && <p className="text-sm text-slate-500" aria-live="polite">Hämtar kompetensområden …</p>}
       {loaded && freetext.trim().length >= 15 && (
-        <div className="rounded-lg bg-blue-50 p-3 text-sm text-slate-700" aria-live="polite">
-          {suggestState === 'done' ? (
-            suggestions.length > 0
-              ? (
-                <div className="flex flex-wrap items-center gap-3">
-                  <span>Vi har markerat områden som passar dina svar. Inget är valt åt dig, granska och välj själv.</span>
-                  {feedback ? <span className="text-slate-500">Tack för svaret.</span> : (
-                    <span className="inline-flex items-center gap-2">
-                      <span className="font-medium">Stämmer förslagen?</span>
-                      {(['ja', 'nej'] as const).map((v) => (
-                        <button key={v} type="button" onClick={() => { setFeedback(v); onFeedback?.(v); }}
-                          className="min-h-[44px] px-4 rounded-full border border-blue-600 text-blue-700 hover:bg-blue-100">
-                          {v === 'ja' ? 'Ja' : 'Nej'}
-                        </button>
-                      ))}
-                    </span>
-                  )}
-                </div>
-              )
-              : 'Dina svar pekade inte tydligt på något område. Välj själv nedan.'
-          ) : (
-            <div className="flex flex-wrap items-center gap-3">
-              <span>Vill du ha förslag utifrån vad du skrev tidigare? Dina svar skickas till AI-tjänsten.</span>
-              <button type="button" onClick={runSuggest} disabled={suggestState === 'loading'}
-                className="min-h-[44px] px-4 rounded-full border border-blue-600 text-blue-700 font-medium hover:bg-blue-100 disabled:opacity-60">
-                {suggestState === 'loading' ? 'Hämtar förslag …' : suggestState === 'failed' ? 'Försök igen' : 'Föreslå områden'}
+        <div className="rounded-lg bg-blue-50 p-4 text-sm text-slate-700" aria-live="polite">
+          {suggestState === 'loading' && (
+            <span className="flex items-center gap-3">
+              <Loader2 className="w-4 h-4 animate-spin text-blue-700 shrink-0" aria-hidden="true" />
+              Tar fram förslag utifrån det du skrev tidigare …
+            </span>
+          )}
+          {suggestState === 'failed' && (
+            <span className="flex flex-wrap items-center gap-3">
+              <span>Vi kunde inte hämta förslag just nu. Välj själv nedan.</span>
+              <button type="button" onClick={() => setRetry((n) => n + 1)}
+                className="min-h-[44px] px-4 rounded-full border border-blue-600 text-blue-700 font-medium hover:bg-blue-100">
+                Försök igen
               </button>
-              {suggestState === 'failed' && <span className="text-slate-500">Kunde inte hämta förslag just nu.</span>}
+            </span>
+          )}
+          {suggestState === 'done' && suggestions.length === 0 && 'Det du skrev pekade inte tydligt på något område. Välj själv nedan.'}
+          {suggestState === 'done' && suggestions.length > 0 && (
+            <div className="flex flex-wrap items-center gap-3">
+              <span>Vi har markerat områden som passar. <strong>Klicka på dem som stämmer.</strong> Inget är valt åt dig. Förslagen tas fram av en AI-tjänst utifrån det du skrev tidigare.</span>
+              {feedback ? <span className="text-slate-500">Tack för svaret.</span> : (
+                <span className="inline-flex items-center gap-2">
+                  <span className="font-medium">Stämmer förslagen?</span>
+                  {(['ja', 'nej'] as const).map((v) => (
+                    <button key={v} type="button" onClick={() => { setFeedback(v); onFeedback?.(v); }}
+                      className="min-h-[44px] px-4 rounded-full border border-blue-600 text-blue-700 hover:bg-blue-100">
+                      {v === 'ja' ? 'Ja' : 'Nej'}
+                    </button>
+                  ))}
+                </span>
+              )}
             </div>
           )}
         </div>
@@ -191,7 +210,10 @@ function RoleNeeds({
   const isRec = (x: (typeof scored)[number]) => x.s || (!x.broad && (x.h > 0 || x.c > 0));
   const hasRec = scored.some(isRec);
   // Valda områden visas alltid, även om de annars ligger i den hopfällda listan.
-  const primary = scored.filter((x) => byGroup.has(x.g.id) || (hasRec ? isRec(x) : !x.broad));
+  const wanted = scored.filter((x) => hasRec ? isRec(x) : !x.broad).slice(0, MAX_SHOWN);
+  // Få träffar: fyll upp till fyra synliga områden så att valet inte ser avskalat ut.
+  for (const x of scored) { if (wanted.length >= 4) break; if (!x.broad && !wanted.includes(x)) wanted.push(x); }
+  const primary = scored.filter((x) => byGroup.has(x.g.id) || wanted.includes(x));
   const rest = scored.filter((x) => !primary.includes(x));
 
   const toggle = (g: CompetenceGroup) => {
@@ -227,23 +249,33 @@ function RoleNeeds({
     return (
       <button
         type="button"
+        role="checkbox"
+        aria-checked={on}
         onClick={() => toggle(g)}
         disabled={disabled}
-        aria-pressed={on}
-        className={`min-h-[44px] px-4 py-2 rounded-full text-sm border transition-colors text-left ${
+        className={`flex items-start gap-3 w-full min-h-[44px] rounded-lg border px-4 py-3 text-left text-sm transition-colors ${
           on
-            ? 'bg-blue-100 border-blue-600 text-blue-700'
+            ? 'bg-blue-100 border-blue-600 text-blue-800'
             : disabled
-              ? 'bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed'
-              : 'bg-white border-slate-200 text-slate-600 hover:bg-blue-50'
+              ? 'bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed'
+              : x.s
+                ? 'bg-blue-50 border-blue-300 text-slate-800 hover:border-blue-500'
+                : 'bg-white border-slate-200 text-slate-700 hover:border-blue-400 hover:bg-blue-50'
         }`}
       >
-        {g.label}
-        {x.s && <span className="ml-2 text-xs font-semibold text-blue-700">Föreslagen</span>}
-        {x.s && <span className="block text-xs text-slate-600 font-normal">{suggested.get(g.id)}</span>}
-        {courseCount && (
-          <span className="block text-xs text-slate-500">{x.c > 0 ? `${x.c} ${x.c === 1 ? 'kurs' : 'kurser'}` : 'ingen kurs än'}</span>
-        )}
+        <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border ${on ? 'bg-blue-600 border-blue-600 text-white' : 'border-slate-300 bg-white'}`} aria-hidden="true">
+          {on && <Check className="w-3.5 h-3.5" />}
+        </span>
+        <span>
+          <span className="block font-medium">
+            {g.label}
+            {x.s && <span className="ml-2 text-xs font-semibold text-blue-700">Föreslagen</span>}
+          </span>
+          {x.s && <span className="block text-xs text-slate-600 font-normal mt-0.5">{suggested.get(g.id)}</span>}
+          {courseCount && (
+            <span className="block text-xs text-slate-500 font-normal mt-0.5">{x.c > 0 ? `${x.c} ${x.c === 1 ? 'kurs' : 'kurser'}` : 'ingen kurs än'}</span>
+          )}
+        </span>
       </button>
     );
   };
@@ -263,7 +295,8 @@ function RoleNeeds({
       {expanded && (
         <div className="px-4 pb-4 space-y-3">
           {hasRec && <p className="text-xs text-slate-500">Områden som passar dina svar eller har kurser står först.</p>}
-          <div className="flex flex-wrap gap-2">
+          {full && <p className="text-xs text-slate-500">Du har valt max {MAX_NEEDS_PER_ROLE} områden. Ta bort ett för att välja ett annat.</p>}
+          <div className="grid gap-2">
             {primary.map((x) => <Chip key={x.g.id} x={x} />)}
           </div>
           {rest.length > 0 && (
@@ -272,57 +305,62 @@ function RoleNeeds({
                 className="min-h-[44px] text-sm text-blue-700 font-medium">
                 {showAll ? 'Dölj övriga områden' : `Visa alla områden (${rest.length} till)`}
               </button>
-              {showAll && <div className="flex flex-wrap gap-2 mt-1">{rest.map((x) => <Chip key={x.g.id} x={x} />)}</div>}
+              {showAll && <div className="grid gap-2 mt-1">{rest.map((x) => <Chip key={x.g.id} x={x} />)}</div>}
             </div>
           )}
 
-          {needs.map((n) => {
-            const g = groups.find((x) => x.id === n.groupId);
-            if (!g) return null;
-            return (
-              <div key={n.groupId} className="rounded-lg bg-slate-50 p-3">
-                <button
-                  type="button"
-                  onClick={() => openDeepen(g)}
-                  className="min-h-[44px] text-sm text-blue-700 font-medium text-left"
-                >
-                  {deepen === g.id ? 'Dölj kompetenser' : 'Välj specifika kompetenser'} i {g.label.toLowerCase()}
-                  {n.skills ? ` (${n.skills.length} valda)` : ''}
-                </button>
-                {deepen === g.id && (
-                  <div className="mt-2">
-                    {loadingSkills && <p className="text-xs text-slate-500">Hämtar …</p>}
-                    <div className="flex flex-wrap gap-2">
-                      {skills.map((s) => {
-                        const on = n.skills?.some((x) => x.id === s.id) ?? false;
-                        return (
-                          <button
-                            key={s.id}
-                            type="button"
-                            onClick={() => toggleSkill(n.groupId, s)}
-                            aria-pressed={on}
-                            className={`min-h-[44px] px-3 py-2 rounded-full text-sm border text-left ${
-                              on ? 'bg-blue-100 border-blue-600 text-blue-700' : 'bg-white border-slate-200 text-slate-600 hover:bg-blue-50'
-                            }`}
-                          >
-                            {s.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <p className="text-xs text-slate-500 mt-2">Väljer du inga enskilda kompetenser gäller hela området.</p>
+          {needs.length > 0 && (
+            <div className="border-t border-slate-100 pt-2">
+              <p className="text-xs text-slate-500 mb-1">Förfina (valfritt): välj specifika kompetenser i ett område. Annars gäller hela området.</p>
+              {needs.map((n) => {
+                const g = groups.find((x) => x.id === n.groupId);
+                if (!g) return null;
+                return (
+                  <div key={n.groupId}>
+                    <button
+                      type="button"
+                      onClick={() => openDeepen(g)}
+                      aria-expanded={deepen === g.id}
+                      className="min-h-[44px] text-sm text-blue-700 underline underline-offset-2 text-left"
+                    >
+                      {deepen === g.id ? 'Dölj' : 'Förfina'} {g.label.toLowerCase()}
+                      {n.skills ? ` (${n.skills.length} valda)` : ''}
+                    </button>
+                    {deepen === g.id && (
+                      <div className="mt-1 mb-2 rounded-lg bg-slate-50 p-3">
+                        {loadingSkills && <p className="text-xs text-slate-500">Hämtar …</p>}
+                        <div className="flex flex-wrap gap-2">
+                          {skills.map((sk) => {
+                            const on = n.skills?.some((x) => x.id === sk.id) ?? false;
+                            return (
+                              <button
+                                key={sk.id}
+                                type="button"
+                                onClick={() => toggleSkill(n.groupId, sk)}
+                                aria-pressed={on}
+                                className={`min-h-[44px] px-3 py-2 rounded-full text-sm border text-left ${
+                                  on ? 'bg-blue-100 border-blue-600 text-blue-700' : 'bg-white border-slate-200 text-slate-600 hover:bg-blue-50'
+                                }`}
+                              >
+                                {sk.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-            );
-          })}
+                );
+              })}
+            </div>
+          )}
 
           <button
             type="button"
             onClick={() => { onChange([]); setDeepen(null); }}
             className="min-h-[44px] px-4 text-sm text-slate-600 underline underline-offset-2"
           >
-            Vet ej – hoppa över
+            Hoppa över – använd rollens standardkompetenser
           </button>
         </div>
       )}

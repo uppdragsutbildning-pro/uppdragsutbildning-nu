@@ -10,7 +10,7 @@ import { QuestionCard } from '../kompetensindex/QuestionCard';
 import { FreetextAssist } from '../kompetensindex/FreetextAssist';
 import { ResultsView } from '../kompetensindex/ResultsView';
 import { supabase } from '../../../lib/supabaseClient';
-import { fetchOccupationDetails, getTaxonomyVersion, type CompetenceNeed, type OccupationDetails, type OccupationField, type OccupationName, type OccupationSkill } from '../../../lib/jobtechTaxonomy';
+import { fetchOccupationDetails, fetchOccupationFields, getTaxonomyVersion, type CompetenceNeed, type OccupationDetails, type OccupationField, type OccupationName, type OccupationSkill } from '../../../lib/jobtechTaxonomy';
 
 const STEPS = [
   { id: 'info', label: 'Info' },
@@ -19,7 +19,8 @@ const STEPS = [
   { id: 'ok', label: 'OK' },
   { id: 'tr', label: 'SR' },
   { id: 'insats', label: 'Insats' },
-  { id: 'larande', label: 'LI' },
+  { id: 'larande', label: 'LI1–3' },
+  { id: 'behov', label: 'LI4' },
 ];
 
 const SECTION_COLORS: Record<string, string> = {
@@ -70,6 +71,16 @@ function scaleLevelOf(vals: number[]): 'low' | 'medium' | 'high' | undefined {
   return avg >= 3.7 ? 'high' : avg >= 2.3 ? 'medium' : 'low';
 }
 
+// Yrkesområdena i svaret härleds ur rollerna. Etiketter behålls från tidigare listor när de finns.
+function fieldsOfRoles(roles: OccupationName[], previous: OccupationField[]): OccupationField[] {
+  const out: OccupationField[] = [];
+  for (const r of roles) {
+    if (!r.fieldId || out.some((f) => f.id === r.fieldId)) continue;
+    out.push(previous.find((f) => f.id === r.fieldId) ?? fieldLabelCache.get(r.fieldId) ?? { id: r.fieldId, label: r.fieldId });
+  }
+  return out;
+}
+
 function dimScore(vals: number[], reversed: boolean): number {
   const filled = vals.filter((v) => v > 0);
   if (!filled.length) return 50;
@@ -86,6 +97,10 @@ export interface CPIResult {
   occupations: OccupationDetails[];
   answers: Answers;
 }
+
+// Etiketter på yrkesområden, fylls när de hämtats (rollväljaren hämtar dem när LI3 visas).
+const fieldLabelCache = new Map<string, OccupationField>();
+fetchOccupationFields().then((fs) => fs.forEach((f) => fieldLabelCache.set(f.id, f))).catch(() => {});
 
 export function KompetensindexPage() {
   const location = useLocation();
@@ -200,6 +215,9 @@ export function KompetensindexPage() {
     );
   };
 
+  // Köparens egna ord, som AI-förslagen i LI3 och LI4 utgår från.
+  const freetextForAi = [answers.af4, answers.pf5, answers.tr4].filter(Boolean).join(' ');
+
   const set = (field: keyof Answers, value: number | string | string[] | OccupationName[]) =>
     setAnswers((prev) => ({ ...prev, [field]: value }));
 
@@ -210,11 +228,8 @@ export function KompetensindexPage() {
     if (step === 3) return answers.ok1 > 0 && answers.ok2 > 0 && answers.ok3 > 0 && answers.ok4 > 0;
     if (step === 4) return answers.tr1 > 0 && answers.tr2 > 0 && answers.tr3 > 0 && answers.tr4.trim().length > 0;
     if (step === 5) return answers.si1 > 0 && answers.si2 > 0 && answers.si3 > 0 && answers.si4 > 0;
-    if (step === 6) {
-      const fields = answers.li3Fields ?? [];
-      return answers.li1.length > 0 && answers.li2.length > 0
-        && fields.length >= 1 && fields.every((f) => answers.li3.some((r) => r.fieldId === f.id));
-    }
+    if (step === 6) return answers.li1.length > 0 && answers.li2.length > 0 && answers.li3.length >= 1;
+    if (step === 7) return true; // kompetensområden är valfria
     return false;
   };
 
@@ -414,7 +429,7 @@ export function KompetensindexPage() {
               {
                 icon: <BarChart3 className="w-5 h-5 text-[var(--marketplace-primary)]" />,
                 title: 'Vad händer med era svar?',
-                text: 'Era svar analyseras med AI-stöd och sammanställs till en ledningsrapport med index, styrkor, risker och konkreta prioriteringar.',
+                text: 'Era svar analyseras med AI-stöd (det ni skriver med egna ord skickas till en AI-tjänst som tar fram förslag på roller och kompetensområden) och sammanställs till en ledningsrapport med index, styrkor, risker och konkreta prioriteringar.',
               },
             ].map((item, i) => (
               <div key={i} className="bg-white rounded-xl border border-slate-200 p-5">
@@ -513,7 +528,7 @@ export function KompetensindexPage() {
                     }`}>
                       {i < step ? '✓' : i + 1}
                     </div>
-                    <span className={`text-xs mt-1 ${
+                    <span className={`text-xs mt-1 whitespace-nowrap ${
                       i === step ? 'text-[var(--marketplace-primary)] font-semibold' : 'text-slate-400'
                     }`}>
                       {s.label}
@@ -801,22 +816,35 @@ export function KompetensindexPage() {
             </QuestionCard>
             <QuestionCard id="LI3" question="Vilka yrkesroller vill ni prioritera kompetensutveckling för?" meta="Kopplas mot SSYK 2012 och används för att grunda rapportens kompetensrekommendationer">
               <OccupationPicker
-                fields={answers.li3Fields ?? []}
                 roles={answers.li3}
-                freetext={[answers.af4, answers.pf5, answers.tr4].filter(Boolean).join(' ')}
+                freetext={freetextForAi}
+                industry={answers.industry}
                 onSuggested={(roles) => setAnswers((prev) => ({ ...prev, aiHelp: { ...prev.aiHelp, roles } }))}
-                onChange={(fields, roles) => setAnswers((prev) => ({
+                onChange={(roles) => setAnswers((prev) => ({
                   ...prev,
-                  li3Fields: fields,
                   li3: roles,
+                  // Yrkesområden härleds ur de valda rollerna (varje roll bär sitt område).
+                  li3Fields: fieldsOfRoles(roles, prev.li3Fields ?? []),
                   // Tas en roll bort försvinner dess kompetensbehov också.
                   li3Needs: (prev.li3Needs ?? []).filter((n) => roles.some((r) => r.id === n.roleId)),
                 }))}
               />
+            </QuestionCard>
+          </div>
+        )}
+
+        {/* Step 7: LI4 — Kompetensområden per roll */}
+        {step === 7 && (
+          <div className="space-y-5">
+            <div className={`border-l-4 pl-4 ${SECTION_COLORS.larande}`}>
+              <h2 className="text-xl font-semibold text-slate-900">Lärande &amp; insatser</h2>
+              <p className="text-slate-500 text-sm">Vad behöver stärkas?</p>
+            </div>
+            <QuestionCard id="LI4" question="Vad behöver stärkas för de här rollerna?" meta="Valfritt. Områdena hör till rollernas kompetenser i SSYK 2012 och styr rapportens rekommendationer">
               <CompetencePicker
                 roles={answers.li3}
                 needs={answers.li3Needs ?? []}
-                freetext={[answers.af4, answers.pf5, answers.tr4].filter(Boolean).join(' ')}
+                freetext={freetextForAi}
                 onSuggested={(areas) => setAnswers((prev) => ({ ...prev, aiHelp: { ...prev.aiHelp, areas } }))}
                 onFeedback={(feedback) => setAnswers((prev) => ({ ...prev, aiHelp: { ...prev.aiHelp, feedback } }))}
                 onChange={(needs) => setAnswers((prev) => ({ ...prev, li3Needs: needs }))}
@@ -838,7 +866,7 @@ export function KompetensindexPage() {
             <div />
           )}
 
-          {step < 6 ? (
+          {step < 7 ? (
             <button
               onClick={() => { setStep((s) => s + 1); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
               disabled={!canProceed()}

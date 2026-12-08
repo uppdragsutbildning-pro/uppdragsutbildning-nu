@@ -108,6 +108,7 @@ function AnswerSummaryDrawer({
         { q: 'LI1', a: answers.li1.join(', ') || '—' },
         { q: 'LI2', a: answers.li2.join(', ') || '—' },
         { q: 'LI3', a: answers.li3.map((o) => o.label).join(', ') || '—' },
+        { q: 'LI4', a: (answers.li3Needs ?? []).map((n) => n.groupLabel).join(', ') || '—' },
       ],
     },
   ];

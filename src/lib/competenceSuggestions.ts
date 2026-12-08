@@ -23,14 +23,20 @@ export interface RoleSuggestion {
   id: string; label: string; ssyk4Id: string; ssyk4Label: string; fieldId: string; reason: string;
 }
 
-// Föreslår yrkesroller inom redan valda yrkesområden.
-export async function fetchRoleSuggestions(fieldIds: string[], freetext: string): Promise<RoleSuggestion[]> {
+export interface RoleSuggestionResult { roles: RoleSuggestion[]; fields: { id: string; label: string }[] }
+
+// Föreslår yrkesroller (och de yrkesområden de hör till) utifrån köparens egna ord. Utan fieldIds väljer
+// servern områdena själv.
+export async function fetchRoleSuggestions(freetext: string, industry = '', fieldIds: string[] = []): Promise<RoleSuggestionResult> {
   const res = await fetch('/api/suggest-roles', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ fieldIds, freetext }),
+    body: JSON.stringify({ fieldIds, freetext, industry: industry.replace(/^\d+\s*[–-]\s*/, '') }),
   });
   if (!res.ok) throw new Error('Förslag kunde inte hämtas');
   const data = await res.json();
-  return Array.isArray(data?.roles) ? data.roles : [];
+  return {
+    roles: Array.isArray(data?.roles) ? data.roles : [],
+    fields: Array.isArray(data?.fields) ? data.fields : [],
+  };
 }

@@ -531,7 +531,7 @@ export function RequestCustomTrainingPage() {
                   <p className="block text-sm font-medium text-slate-900 mb-1.5">
                     Yrkesroller och kompetensområden <span className="text-slate-400 font-normal">(valfritt)</span>
                   </p>
-                  <OccupationPicker selected={draft.skills} onChange={setSkills} />
+                  <OccupationPicker roles={draft.skills} onChange={setSkills} />
                 </div>
               </div>
             )}

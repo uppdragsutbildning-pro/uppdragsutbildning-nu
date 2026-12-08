@@ -127,11 +127,13 @@ const toName = (o: CachedOccupation): OccupationName => ({ id: o.id, label: o.la
 // Rollsök (steg 2). Söker först i den cachade taxonomin: den är en publicerad version, så varje träff har SSYK-grupp,
 // yrkesområde och kompetenser. JobTechs autocomplete kan returnera begrepp som ännu inte publicerats i någon
 // version, och de går inte att koppla till kompetensgrupper. API:t används därför bara om cachen är tom (ej synkad).
-export async function searchOccupationNames(fieldId: string, query: string): Promise<OccupationName[]> {
+// fieldId null = sök bland alla yrkesområden (varje träff bär med sig sitt område).
+export async function searchOccupationNames(fieldId: string | null, query: string): Promise<OccupationName[]> {
   if (!query.trim()) return [];
-  const cached = await cachedOccupations({ p_field_id: fieldId, p_query: query.trim(), p_limit: 10 });
+  const cached = await cachedOccupations({ ...(fieldId ? { p_field_id: fieldId } : {}), p_query: query.trim(), p_limit: 10 });
   if (cached.length > 0) return cached.map(toName);
-  if ((await getTaxonomyVersion()) !== null) return []; // cachen finns men har ingen träff i området
+  if ((await getTaxonomyVersion()) !== null) return []; // cachen finns men har ingen träff
+  if (!fieldId) return []; // API-reserven kräver ett område
 
   try {
     const qs = new URLSearchParams({
@@ -148,6 +150,12 @@ export async function searchOccupationNames(fieldId: string, query: string): Pro
   } catch {
     return [];
   }
+}
+
+// Ett urval roller i ett yrkesområde (för bläddring), i bokstavsordning. Tomt om cachen inte är synkad.
+export async function listOccupationsInField(fieldId: string, limit = 30): Promise<OccupationName[]> {
+  const cached = await cachedOccupations({ p_field_id: fieldId, p_limit: limit });
+  return cached.map(toName);
 }
 
 async function fetchOneOccupationDetails(id: string): Promise<OccupationDetails> {
